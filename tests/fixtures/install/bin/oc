@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Stub oc for tests/test-install.sh: a logged-in cluster-admin on a cluster with a default storage class
 # fast-sc, Kueue in kueue-system (v1beta1 only), no LokiStack, LiteLLM in litellm-gw, Limitador in maas-kuadrant, GPU pods in pods.json. FAKE_NO_DEFAULT_SC=1 drops the
-# default class, FAKE_K8S=1 drops the route.openshift.io API (plain Kubernetes), FAKE_ALL_LABELED=1 labels every namespace.
+# default class, FAKE_K8S=1 drops the route.openshift.io API (plain Kubernetes), FAKE_ALL_LABELED=1 labels every namespace,
+# FAKE_DCGM_CONFIG=<cm> gives the ClusterPolicy its own metrics ConfigMap, FAKE_MAAS_GW=1 adds Gateways.
 case "$*" in
   whoami) echo admin ;;
   "auth can-i create clusterrole") echo yes ;;
@@ -20,6 +21,9 @@ case "$*" in
   "-n openshift-logging get svc"*) ;;
   "get deploy -A -l app.kubernetes.io/name=litellm"*) echo litellm-gw ;;
   "get volumesnapshotclass"*) echo example-vsc ;;
+  "get clusterpolicy gpu-cluster-policy -o jsonpath="*) echo "${FAKE_DCGM_CONFIG:-}" ;;
   "get clusterpolicy"*) echo gpu-cluster-policy ;;
+  "get gateway.gateway.networking.k8s.io -A"*) [ -z "${FAKE_MAAS_GW:-}" ] ||
+    printf '%s\n' openshift-ingress/data-science-gateway gw-ns/my-maas gw-ns/maas-default-gateway ;;
   *) echo "stub oc: unexpected: $*" >&2; exit 9 ;;
 esac

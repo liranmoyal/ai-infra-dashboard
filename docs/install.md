@@ -1,9 +1,61 @@
 # Deploy
 
-[Choose your path](#choose-your-path) · [OpenShift](#openshift) · [Kubernetes](#kubernetes) · [Air-gapped](#air-gapped) ·
+[Fast path: OpenShift disconnected](#fast-path-openshift-disconnected) · [Choose your path](#choose-your-path) · [OpenShift](#openshift) · [Kubernetes](#kubernetes) · [Air-gapped](#air-gapped) ·
 [Build the packages](#build-the-packages) · [Upgrade and remove](#upgrade-and-remove) · Reference: [install.sh](#installsh),
 [Helm values](#helm-values), [Manual install](#manual-install), [Parameters](#parameters), [Alertmanager](#alertmanager),
 [Overlays](#overlays), [Grafana](#grafana)
+
+## Fast path: OpenShift disconnected
+
+Five commands. Build a fresh package from `main` (older tarballs lack `SKIP_REDHAT`).
+
+**1. On a machine with internet** (this repo, `skopeo`):
+
+```bash
+make package                                  # ai-infra-dashboard-<version>.tar.gz and .sha256
+SKIP_REDHAT=1 tools/images.sh save ./images   # Grafana, Prometheus, kube-state-metrics; oauth-proxy and oc come from the cluster
+```
+
+Carry in the `.tar.gz`, its `.sha256` and the `images` folder.
+
+**2. On the bastion** (`oc login` as cluster-admin, `skopeo login <REG>`, `python3`):
+
+```bash
+sha256sum -c ai-infra-dashboard-<version>.tar.gz.sha256 && tar -xzf ai-infra-dashboard-<version>.tar.gz
+cd ai-infra-dashboard-<version> && tools/images.sh load ../images <REG>     # checks every digest
+./install.sh --registry <REG> --with-profiling --with-backup --alertmanager <host:port> --dry-run   # read what it found
+./install.sh --registry <REG> --with-profiling --with-backup --alertmanager <host:port>
+```
+
+Drop what you do not have: `--alertmanager` (alerts then go nowhere), `--with-backup` (needs a VolumeSnapshotClass),
+`--with-profiling` (restarts the DCGM exporter; it stops if the ClusterPolicy already has its own metrics ConfigMap).
+The end prints the Grafana URL and one `label namespace` command per GPU namespace without a `client` label.
+
+### Prod checklist
+
+Before:
+
+- [ ] Fresh package and `images` folder from step 1, `.sha256` checked.
+- [ ] Mirror registry `<REG>` and a `skopeo login` to it on the bastion; the cluster pull secret already trusts it.
+- [ ] cluster-admin `oc login`; `python3` on the bastion.
+- [ ] Alertmanager `host:port`, or none for now.
+- [ ] Default storage class (`oc get sc`): 50 Gi + 10 Gi `ReadWriteOnce`. Snapshot class for backup: `oc get volumesnapshotclass`.
+- [ ] `oc get clusterpolicy -o jsonpath='{.items[0].spec.dcgmExporter.config}'` is empty: else skip `--with-profiling`.
+- [ ] Which team owns each GPU namespace (the `client` label).
+- [ ] Time: not 5 minutes either side of hh:00.
+
+Install: step 2. `--dry-run` first, read the detected namespaces, then the real run.
+
+After:
+
+- [ ] `install.sh` ended with targets up and 0 rule errors.
+- [ ] Grafana URL opens with the OpenShift login; "Start here" shows GPUs.
+- [ ] Run the printed `oc label namespace <ns> client=<team>` commands.
+- [ ] First backup: `kubectl -n ai-infra-monitoring create job --from=cronjob/prometheus-agg-backup prometheus-agg-backup-first`.
+- [ ] Alerts reach Alertmanager ([Alertmanager](#alertmanager)); route `AiInfraWatchdog` to a dead man's switch.
+- [ ] Next day: tune thresholds ([operations.md](operations.md#thresholds-to-tune)).
+
+If a pod is in `ImagePullBackOff`: an image is missing in `<REG>`; rerun `tools/images.sh load`, then `install.sh`.
 
 ## Choose your path
 
@@ -27,7 +79,7 @@
 - A storage class for `ReadWriteOnce` volumes (50 Gi for Prometheus A, 10 Gi for B).
 - The images in `images.txt` in your registry ([Mirror](#mirror)).
 - Optional: Loki, Alertmanager, Kueue, a CSI snapshot driver (backup), OpenShift AI MaaS.
-- Workstation: `oc`, `kubectl`, `jq`. Helm path: Helm 3.8 or newer.
+- Workstation: `oc`, `kubectl`, `python3`, `jq`. Helm path: Helm 3.8 or newer.
 
 ### Platforms
 
@@ -105,7 +157,8 @@ itself was not run.
 
 No image to build: the chart runs these upstream images and carries its own dashboards, rules and config.
 
-Recommended, through disk with `tools/images.sh` (needs only `skopeo`; tested by `tests/test-airgap.sh`):
+Recommended, through disk with `tools/images.sh` (needs only `skopeo`; tested by `tests/test-airgap.sh`;
+`SKIP_REDHAT=1` skips the two Red Hat images, which OpenShift takes from its release):
 
 ```bash
 tools/images.sh save ./images                                # connected side (skopeo login registry.redhat.io first)
@@ -406,7 +459,7 @@ Prometheus B holds the only copy of up to six months of billing numbers. With a 
 `app.kubernetes.io/managed-by=prometheus-agg-backup`). First snapshot now:
 
 ```bash
-oc -n ai-infra-monitoring create job --from=cronjob/prometheus-agg-backup prometheus-agg-backup-first
+kubectl -n ai-infra-monitoring create job --from=cronjob/prometheus-agg-backup prometheus-agg-backup-first
 oc -n ai-infra-monitoring get volumesnapshot -l app.kubernetes.io/managed-by=prometheus-agg-backup
 ```
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Carry every image into a closed network on disk, digests unchanged. Needs only skopeo (RHEL: dnf install skopeo).
-#   connected side:  tools/images.sh save ./images          (registry.redhat.io: skopeo login registry.redhat.io first)
+#   connected side:  tools/images.sh save ./images          (registry.redhat.io: skopeo login registry.redhat.io first;
+#                    OpenShift takes oauth-proxy and oc from its release: SKIP_REDHAT=1 saves only the other 3)
 #   copy ./images and this repo (or the release tarball) in, then on the closed side:
 #   closed side:     tools/images.sh load ./images REGISTRY (skopeo login REGISTRY first; TLS_VERIFY=false for plain http)
 # Images land as REGISTRY/<path without the source registry>:<tag>, the mapping of --registry and global.imageRegistry.
@@ -8,7 +9,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")/.." && pwd)
 images=${IMAGES:-$here/images.txt}
 [ -f "$images" ] || images=$here/charts/ai-infra-dashboard/images.txt  # a git checkout keeps it in the chart
-usage() { sed -n '2,6p' "$0" >&2; exit 2; }
+usage() { sed -n '2,7p' "$0" >&2; exit 2; }
 cmd=${1:-}; dir=${2:-}; reg=${3:-}
 [ -n "$dir" ] || usage
 command -v skopeo >/dev/null || { echo "skopeo not found (RHEL: dnf install skopeo)" >&2; exit 1; }
@@ -17,6 +18,7 @@ command -v skopeo >/dev/null || { echo "skopeo not found (RHEL: dnf install skop
 n=0
 while read -r img; do
   [ -n "$img" ] || continue
+  [[ ${SKIP_REDHAT:-} != 1 || $img != registry.redhat.io/* ]] || continue
   ref=${img%@*} digest=${img#*@}
   repo=${ref%:*} tag=${ref##*:}
   path=${repo#*/}

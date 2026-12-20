@@ -131,6 +131,9 @@ if [ -n "$PROFILING" ]; then
   [ -n "$gpu_ns" ] || die "--with-profiling: no running dcgm-exporter, so no GPU Operator to configure"
   policy=$("$C" get clusterpolicy -o jsonpath='{.items[*].metadata.name}' 2>/dev/null | awk '{print $1}' || true)
   [ -n "$policy" ] || die "--with-profiling: no GPU Operator ClusterPolicy found ($C get clusterpolicy)"
+  # Never replace a metrics ConfigMap someone else set: the DCGM exporter would silently lose its fields.
+  cur=$("$C" get clusterpolicy "$policy" -o jsonpath='{.spec.dcgmExporter.config.name}' 2>/dev/null || true)
+  [ -z "$cur" ] || [ "$cur" = dcgm-profiling-metrics ] || die "--with-profiling: ClusterPolicy $policy already uses DCGM metrics ConfigMap '$cur'; add the fields of manifests/overlays/dcgm-profiling to it by hand, or drop --with-profiling"
 fi
 
 # --- Generate manifests/overlays/site --------------------------------------------------------------

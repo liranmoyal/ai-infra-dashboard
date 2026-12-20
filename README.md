@@ -27,7 +27,7 @@ air-gapped ready. Cluster-wide monitoring is left alone.
 | OpenShift | Helm | `helm install aid ai-infra-dashboard-<chart-version>.tgz -n ai-infra-monitoring --create-namespace` | [OpenShift](docs/install.md#openshift-with-helm) |
 | Kubernetes | install.sh | `./install.sh --platform kubernetes` | [Kubernetes](docs/install.md#kubernetes) |
 | Kubernetes | Helm | `helm install ... --set platform=kubernetes --set gpuOperatorNamespace=gpu-operator` | [Kubernetes](docs/install.md#kubernetes-with-helm) |
-| Air-gapped | either | `tools/images.sh save` / `load REG`, then `--registry REG` or `--set global.imageRegistry=REG` | [Air-gapped](docs/install.md#air-gapped) |
+| Air-gapped | either | `tools/images.sh save` / `load REG`, then `--registry REG` or `--set global.imageRegistry=REG` | [Fast path](docs/install.md#fast-path-openshift-disconnected) |
 
 ## Quick start
 

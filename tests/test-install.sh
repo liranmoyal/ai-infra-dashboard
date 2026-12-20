@@ -65,6 +65,14 @@ run --with-profiling >"$tmp/prof.yaml"; rc=$?
 check test "$rc" -eq 0
 check grep -q "namespace: gpu-operator" "$tmp/prof.yaml"
 check grep -q "would patch ClusterPolicy gpu-cluster-policy" "$tmp/err"
+# A metrics ConfigMap someone else set on the ClusterPolicy is never replaced.
+FAKE_DCGM_CONFIG=site-metrics run --with-profiling >/dev/null; rc=$?
+check test "$rc" -ne 0
+check grep -q "already uses DCGM metrics ConfigMap 'site-metrics'" "$tmp/err"
+# MaaS gateway: maas-default-gateway wins over another *maas* Gateway; its namespace and name go to the scrape job.
+FAKE_MAAS_GW=1 run >"$tmp/gw.yaml"
+check grep -q "MaaS gateway: gw-ns/maas-default-gateway" "$tmp/err"
+check test "$(grep -c 'names: \[gw-ns\]' "$tmp/gw.yaml")" -eq 1
 
 # Kubernetes: no OpenShift objects, Grafana's own login, kubectl in every hint, the Secret is announced.
 run_k8s --platform kubernetes >"$tmp/k8s.yaml"; rc=$?
