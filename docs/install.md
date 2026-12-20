@@ -1,7 +1,7 @@
 # Deploy
 
 [Choose your path](#choose-your-path) · [OpenShift](#openshift) · [Kubernetes](#kubernetes) · [Air-gapped](#air-gapped) ·
-[Build and publish](#build-and-publish) · [Upgrade and remove](#upgrade-and-remove) · Reference: [install.sh](#installsh),
+[Build the packages](#build-the-packages) · [Upgrade and remove](#upgrade-and-remove) · Reference: [install.sh](#installsh),
 [Helm values](#helm-values), [Manual install](#manual-install), [Parameters](#parameters), [Alertmanager](#alertmanager),
 [Overlays](#overlays), [Grafana](#grafana)
 
@@ -141,7 +141,7 @@ Helm with `--set 'imagePullSecrets[0].name=<secret>'` and without `--create-name
 
 ### Carry the package in
 
-Copy the tarball or chart `.tgz` with their `.sha256` files and [verify them](#build-and-publish). In-network OCI
+Copy the tarball or chart `.tgz` with their `.sha256` files and [verify them](#build-the-packages). In-network OCI
 registry for the chart:
 
 ```bash
@@ -170,7 +170,7 @@ helm install aid ai-infra-dashboard-<chart-version>.tgz -n ai-infra-monitoring -
 KIND_EXPERIMENTAL_PROVIDER=podman bash tests/test-airgap.sh   # SKIP_REDHAT=1 without access to registry.redhat.io
 ```
 
-## Build and publish
+## Build the packages
 
 `make package` builds, offline, from the committed state:
 
@@ -179,7 +179,7 @@ KIND_EXPERIMENTAL_PROVIDER=podman bash tests/test-airgap.sh   # SKIP_REDHAT=1 wi
 - `ai-infra-dashboard-<chart-version>.tgz`: the Helm chart. The chart version is `<version>` without the `v`
   (`v1.2.0` gives `1.2.0`; untagged `f7f620c` gives `0.0.0-gf7f620c`).
 
-Each has a `.sha256`. A `v*` tag attaches all four to the GitHub release. Verify before carrying in:
+Each has a `.sha256`. Nothing is published online: build them here and carry them in. Verify first:
 
 ```bash
 shasum -a 256 -c ai-infra-dashboard-<version>.tar.gz.sha256      # or sha256sum -c
