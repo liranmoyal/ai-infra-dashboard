@@ -218,7 +218,7 @@ scrape_configs:
     metric_relabel_configs:
       # Only the series the gateway rules and panels read.
       - source_labels: [__name__]
-        regex: litellm_(proxy_total_requests_metric|total_tokens_metric|spend_metric|deployment_failure_responses|deployment_(successful|failed)_fallbacks)_total|litellm_(remaining_team_budget|team_max_budget|remaining_api_key_budget|api_key_max_budget)_metric
+        regex: litellm_(proxy_total_requests_metric|total_tokens_metric|spend_metric|deployment_failure_responses|deployment_(successful|failed)_fallbacks)_total|litellm_(remaining_team_budget|team_max_budget|remaining_api_key_budget|api_key_max_budget)_metric|litellm_deployment_state|litellm_(request_total|llm_api)_latency_metric_(sum|count)
         action: keep
 
   # OpenShift AI Models-as-a-Service (optional). MaaS puts Kuadrant (Red Hat Connectivity Link) policies on the

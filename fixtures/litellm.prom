@@ -52,3 +52,15 @@ litellm_deployment_successful_fallbacks_total{api_key_alias="carol-dev",exceptio
 # HELP litellm_deployment_failed_fallbacks_total LLM Deployment Analytics - Number of failed fallback requests from primary model -> fallback model
 # TYPE litellm_deployment_failed_fallbacks_total counter
 litellm_deployment_failed_fallbacks_total{api_key_alias="batch-bot",exception_class="Timeout",exception_status="408",fallback_model="llama-3-8b",hashed_api_key="e2b8f4a0c6d1e7b3a9f5c2d8e4b0a6f1c7d3e9b5a2f8c4d0e6b1a7f3c9d5e2b8",model_id="b81f3c",requested_model="llama-3-70b",team="9c4f2e6d-team-search",team_alias="team-search"} 38.0
+# HELP litellm_deployment_state LLM Deployment Analytics - The state of the deployment: 0 = healthy, 1 = partial outage, 2 = complete outage
+# TYPE litellm_deployment_state gauge
+litellm_deployment_state{api_base="http://llama-3-70b-predictor.models.svc:8080/v1",api_provider="openai",litellm_model_name="openai/llama-3-70b",model_id="7a1c"} 0.0
+litellm_deployment_state{api_base="http://llama-3-8b-predictor.models.svc:8080/v1",api_provider="openai",litellm_model_name="openai/llama-3-8b",model_id="3e9b"} 1.0
+# HELP litellm_request_total_latency_metric Total latency (seconds) for a request to LiteLLM
+# TYPE litellm_request_total_latency_metric histogram
+litellm_request_total_latency_metric_sum{api_key_alias="alice-notebook",end_user="",hashed_api_key="4f1c2a9e0b7d6c3e8a5f2b1d9c7e4a6b3f0d8e2c5a1b7f9d4e6c2a8b0f3d5e7a",model="openai/llama-3-70b",model_group="llama-3-70b",model_id="7a1c",api_provider="openai",requested_model="llama-3-70b",team="5d0e7b1a-team-nlp",team_alias="team-nlp",user="alice"} 4123.6
+litellm_request_total_latency_metric_count{api_key_alias="alice-notebook",end_user="",hashed_api_key="4f1c2a9e0b7d6c3e8a5f2b1d9c7e4a6b3f0d8e2c5a1b7f9d4e6c2a8b0f3d5e7a",model="openai/llama-3-70b",model_group="llama-3-70b",model_id="7a1c",api_provider="openai",requested_model="llama-3-70b",team="5d0e7b1a-team-nlp",team_alias="team-nlp",user="alice"} 1849.0
+# HELP litellm_llm_api_latency_metric Total latency (seconds) for a models LLM API call
+# TYPE litellm_llm_api_latency_metric histogram
+litellm_llm_api_latency_metric_sum{api_key_alias="alice-notebook",end_user="",hashed_api_key="4f1c2a9e0b7d6c3e8a5f2b1d9c7e4a6b3f0d8e2c5a1b7f9d4e6c2a8b0f3d5e7a",model="openai/llama-3-70b",model_group="llama-3-70b",model_id="7a1c",api_provider="openai",requested_model="llama-3-70b",team="5d0e7b1a-team-nlp",team_alias="team-nlp",user="alice"} 3990.2
+litellm_llm_api_latency_metric_count{api_key_alias="alice-notebook",end_user="",hashed_api_key="4f1c2a9e0b7d6c3e8a5f2b1d9c7e4a6b3f0d8e2c5a1b7f9d4e6c2a8b0f3d5e7a",model="openai/llama-3-70b",model_group="llama-3-70b",model_id="7a1c",api_provider="openai",requested_model="llama-3-70b",team="5d0e7b1a-team-nlp",team_alias="team-nlp",user="alice"} 1849.0

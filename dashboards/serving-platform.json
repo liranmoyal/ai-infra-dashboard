@@ -1897,6 +1897,236 @@
             "x": 12,
             "y": 54
           }
+        },
+        {
+          "type": "timeseries",
+          "title": "Prompt reuse",
+          "description": "Share of prompt tokens served from cache (prefix cache); higher is faster and cheaper.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_name) (\n    rate(\n      vllm:prefix_cache_hits_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )\n/\n  sum by (model_name) (\n    rate(\n      vllm:prefix_cache_queries_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )",
+              "legendFormat": "{{model_name}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "percentunit",
+              "decimals": 1,
+              "noValue": "No requests in this time range",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity"
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "min": 0,
+              "max": 1
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 21,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 0,
+            "y": 62
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Where the time goes",
+          "description": "Average time per request waiting, reading the prompt and writing the answer.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_name) (\n    rate(\n      vllm:request_queue_time_seconds_sum{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )\n/\n  sum by (model_name) (\n    rate(\n      vllm:request_queue_time_seconds_count{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )",
+              "legendFormat": "{{model_name}} waiting",
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_name) (\n    rate(\n      vllm:request_prefill_time_seconds_sum{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )\n/\n  sum by (model_name) (\n    rate(\n      vllm:request_prefill_time_seconds_count{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )",
+              "legendFormat": "{{model_name}} reading prompt",
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_name) (\n    rate(\n      vllm:request_decode_time_seconds_sum{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )\n/\n  sum by (model_name) (\n    rate(\n      vllm:request_decode_time_seconds_count{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )",
+              "legendFormat": "{{model_name}} writing answer",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "decimals": 1,
+              "noValue": "No requests in this time range",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity"
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 22,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 8,
+            "y": 62
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Tokens per request",
+          "description": "Average prompt and answer length; a jump points at one heavy client.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_name) (\n    rate(\n      vllm:request_prompt_tokens_sum{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )\n/\n  sum by (model_name) (\n    rate(\n      vllm:request_prompt_tokens_count{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )",
+              "legendFormat": "{{model_name}} prompt",
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_name) (\n    rate(\n      vllm:request_generation_tokens_sum{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )\n/\n  sum by (model_name) (\n    rate(\n      vllm:request_generation_tokens_count{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n    )\n  )",
+              "legendFormat": "{{model_name}} answer",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "noValue": "No requests in this time range",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity"
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 23,
+          "gridPos": {
+            "h": 8,
+            "w": 8,
+            "x": 16,
+            "y": 62
+          }
         }
       ],
       "id": 12,
@@ -1968,12 +2198,12 @@
             "wideLayout": true,
             "showPercentChange": false
           },
-          "id": 22,
+          "id": 25,
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 63
+            "y": 71
           }
         },
         {
@@ -2060,12 +2290,12 @@
               "sort": "desc"
             }
           },
-          "id": 23,
+          "id": 26,
           "gridPos": {
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 63
+            "y": 71
           }
         },
         {
@@ -2147,21 +2377,21 @@
               "sort": "desc"
             }
           },
-          "id": 24,
+          "id": 27,
           "gridPos": {
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 63
+            "y": 71
           }
         }
       ],
-      "id": 21,
+      "id": 24,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 62
+        "y": 70
       }
     },
     {
@@ -2389,12 +2619,12 @@
               }
             }
           ],
-          "id": 26,
+          "id": 29,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 72
+            "y": 80
           }
         },
         {
@@ -2507,12 +2737,12 @@
               "sort": "desc"
             }
           },
-          "id": 27,
+          "id": 30,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 80
+            "y": 88
           }
         },
         {
@@ -2610,21 +2840,184 @@
               "sort": "desc"
             }
           },
-          "id": 28,
+          "id": 31,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 80
+            "y": 88
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Gateway backends down",
+          "description": "Each LiteLLM backend: 0 healthy, 1 partly failing, 2 down.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "max by (litellm_model_name, api_base) (litellm_deployment_state)",
+              "legendFormat": "{{litellm_model_name}} {{api_base}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 0,
+              "noValue": "LiteLLM not detected",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity",
+                "thresholdsStyle": {
+                  "mode": "line+area"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              },
+              "thresholds": {
+                "mode": "absolute",
+                "steps": [
+                  {
+                    "color": "green",
+                    "value": null
+                  },
+                  {
+                    "color": "orange",
+                    "value": 1
+                  },
+                  {
+                    "color": "red",
+                    "value": 2
+                  }
+                ]
+              },
+              "min": 0,
+              "max": 2
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 32,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 96
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Gateway time vs model time",
+          "description": "Average request time through LiteLLM and of the model call alone; the gap is the gateway.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_group) (rate(litellm_request_total_latency_metric_sum[$__rate_interval]))\n/\n  sum by (model_group) (rate(litellm_request_total_latency_metric_count[$__rate_interval]))",
+              "legendFormat": "{{model_group}} total",
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (model_group) (rate(litellm_llm_api_latency_metric_sum[$__rate_interval]))\n/\n  sum by (model_group) (rate(litellm_llm_api_latency_metric_count[$__rate_interval]))",
+              "legendFormat": "{{model_group}} model",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "s",
+              "decimals": 1,
+              "noValue": "LiteLLM not detected",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity"
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 33,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 96
           }
         }
       ],
-      "id": 25,
+      "id": 28,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 71
+        "y": 79
       }
     },
     {
@@ -2713,21 +3106,21 @@
               }
             }
           ],
-          "id": 30,
+          "id": 35,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 89
+            "y": 105
           }
         }
       ],
-      "id": 29,
+      "id": 34,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 88
+        "y": 104
       }
     },
     {
@@ -2824,12 +3217,12 @@
               }
             }
           ],
-          "id": 32,
+          "id": 37,
           "gridPos": {
             "h": 6,
             "w": 24,
             "x": 0,
-            "y": 97
+            "y": 113
           }
         },
         {
@@ -2942,12 +3335,12 @@
               "sort": "desc"
             }
           },
-          "id": 33,
+          "id": 38,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 103
+            "y": 119
           }
         },
         {
@@ -3080,21 +3473,21 @@
               }
             }
           ],
-          "id": 34,
+          "id": 39,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 103
+            "y": 119
           }
         }
       ],
-      "id": 31,
+      "id": 36,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 96
+        "y": 112
       }
     },
     {
@@ -3224,12 +3617,12 @@
               "sort": "desc"
             }
           },
-          "id": 36,
+          "id": 41,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 112
+            "y": 128
           }
         },
         {
@@ -3419,12 +3812,12 @@
               }
             }
           ],
-          "id": 37,
+          "id": 42,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 120
+            "y": 136
           }
         },
         {
@@ -3469,12 +3862,12 @@
             "wrapLogMessage": true,
             "enableLogDetails": true
           },
-          "id": 38,
+          "id": 43,
           "gridPos": {
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 128
+            "y": 144
           }
         },
         {
@@ -3562,21 +3955,21 @@
               }
             }
           ],
-          "id": 39,
+          "id": 44,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 138
+            "y": 154
           }
         }
       ],
-      "id": 35,
+      "id": 40,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 111
+        "y": 127
       }
     }
   ]

@@ -188,12 +188,17 @@ PANEL_HELP = {
     "Requests bumped for memory": "Requests evicted for lack of memory (preemptions); above 0 means pressure.",
     "Time between words": "Time between streamed words (inter-token latency); a rise means overload.",
     "Requests waiting per pod": "Requests waiting in each pod; above 0 for long means add capacity.",
+    "Prompt reuse": "Share of prompt tokens served from cache (prefix cache); higher is faster and cheaper.",
+    "Where the time goes": "Average time per request waiting, reading the prompt and writing the answer.",
+    "Tokens per request": "Average prompt and answer length; a jump points at one heavy client.",
     "Model servers behind the router": "Model servers the llm-d router can use; 0 means nothing can serve.",
     "Router traffic and rejections": "Requests per second through the llm-d router, and its rejections.",
     "Router delay": "Request time through the llm-d router: p50, p95, p99.",
     "Gateway users": "Each LiteLLM key: traffic, error share, refusals and last-hour spend.",
     "Gateway requests": "LiteLLM requests: answered, refused by rate limit (429), or failed.",
     "Gateway backend failures and fallbacks": "Failed backend calls, and requests moved to a fallback model.",
+    "Gateway backends down": "Each LiteLLM backend: 0 healthy, 1 partly failing, 2 down.",
+    "Gateway time vs model time": "Average request time through LiteLLM and of the model call alone; the gap is the gateway.",
     "Llama Stack and Guardrails status": "Phase of each Llama Stack and Guardrails deployment.",
     "OpenShift AI parts not ready": "OpenShift AI components, model servers and Ray clusters not ready.",
     "MaaS requests, rate-limited, errors": "MaaS gateway requests, rate-limit refusals (429) and server errors (5xx).",
@@ -984,6 +989,22 @@ def serving_platform():
              [t(with_node(f"sum by (namespace, pod) (vllm:num_requests_waiting{{{VSEL}}})"), "{{pod}} ({{node}})")],
              unit="short", noValue=no_vllm, links=NODE_LINK), 12, 8)
 
+    def mean(m, legend, ref, by="model_name", sel=VSEL):
+        return t(f"sum by ({by}) (rate({m}_sum{{{sel}}}[$__rate_interval])) / "
+                 f"sum by ({by}) (rate({m}_count{{{sel}}}[$__rate_interval]))", legend, ref)
+    L.add(ts("Prompt reuse", [
+        t(f"sum by (model_name) (rate(vllm:prefix_cache_hits_total{{{VSEL}}}[$__rate_interval])) / "
+          f"sum by (model_name) (rate(vllm:prefix_cache_queries_total{{{VSEL}}}[$__rate_interval]))", "{{model_name}}")],
+        unit="percentunit", minmax=(0, 1), noValue=no_req), 8, 8)
+    L.add(ts("Where the time goes", [
+        mean("vllm:request_queue_time_seconds", "{{model_name}} waiting", "A"),
+        mean("vllm:request_prefill_time_seconds", "{{model_name}} reading prompt", "B"),
+        mean("vllm:request_decode_time_seconds", "{{model_name}} writing answer", "C")], unit="s", noValue=no_req), 8, 8)
+    L.add(ts("Tokens per request", [
+        mean("vllm:request_prompt_tokens", "{{model_name}} prompt", "A"),
+        mean("vllm:request_generation_tokens", "{{model_name}} answer", "B")], unit="short", decimals=0,
+        noValue=no_req), 8, 8)
+
     L.row("llm-d router", collapsed=True)
     L.add(stat("Model servers behind the router", f"sum(llm_d_epp_ready_endpoints{{{LSEL}}})", "", "short", noValue=no_llmd), 6, 8)
     L.add(ts("Router traffic and rejections", [
@@ -1025,6 +1046,14 @@ def serving_platform():
           "{{requested_model}} -> {{fallback_model}} failed too", "C")],
         "", "reqps", overrides=[fixed(".*failed.*", "red", regex=True)],
         noValue=no_litellm), 12, 8)
+    L.add(ts("Gateway backends down", [
+        t("max by (litellm_model_name, api_base) (litellm_deployment_state)", "{{litellm_model_name}} {{api_base}}")],
+        unit="short", minmax=(0, 2), steps=[{"color": "green", "value": None}, {"color": "orange", "value": 1},
+                                            {"color": "red", "value": 2}], noValue=no_litellm), 12, 8)
+    L.add(ts("Gateway time vs model time", [
+        mean("litellm_request_total_latency_metric", "{{model_group}} total", "A", "model_group", ""),
+        mean("litellm_llm_api_latency_metric", "{{model_group}} model", "B", "model_group", "")],
+        unit="s", noValue=no_litellm), 12, 8)
     L.row("Llama Stack and Guardrails", collapsed=True)
     L.add(table("Llama Stack and Guardrails status", [
         t("llamastack:distribution_phase:info", ref="A", instant=True, fmt="table"),
