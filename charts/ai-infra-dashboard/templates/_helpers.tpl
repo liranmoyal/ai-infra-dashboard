@@ -4,5 +4,29 @@
 {{- $root := index . 0 }}{{- $img := index . 1 }}
 {{- $repo := $img.repository }}
 {{- with $root.Values.global.imageRegistry }}{{- $repo = printf "%s/%s" (trimSuffix "/" .) (regexReplaceAll "^[^/]+/" $repo "") }}{{- end }}
+{{- with include "aid.releaseImage" . }}{{ . }}{{- else }}
 {{- $repo }}{{- with $img.tag }}:{{ . }}{{- end }}{{- with $img.digest }}@{{ . }}{{- end }}
+{{- end }}
+{{- end }}
+
+{{/* openshift + releaseImages: a third list element names an openshift/ image stream tag; its release image
+     (already mirrored with the cluster) wins over the pinned one. lookup is empty in helm template. */}}
+{{- define "aid.releaseImage" -}}
+{{- $root := index . 0 }}
+{{- if and (gt (len .) 2) $root.Values.releaseImages (eq $root.Values.platform "openshift") ($root.Capabilities.APIVersions.Has "image.openshift.io/v1/ImageStreamTag") }}
+{{- $ref := dig "image" "dockerImageReference" "" (lookup "image.openshift.io/v1" "ImageStreamTag" "openshift" (index . 2)) }}
+{{- if contains "@sha256:" $ref }}{{ $ref }}{{ end }}
+{{- end }}
+{{- end }}
+
+{{/* MaaS gateway namespace/name: maas.gateway, else maas-default-gateway, else the first Gateway named *maas*. */}}
+{{- define "aid.maasGateway" -}}
+{{- $gw := .Values.maas.gateway }}
+{{- if and (not $gw) (.Capabilities.APIVersions.Has "gateway.networking.k8s.io/v1/Gateway") }}
+{{- range (lookup "gateway.networking.k8s.io/v1" "Gateway" "" "").items }}
+{{- $n := printf "%s/%s" .metadata.namespace .metadata.name }}
+{{- if eq .metadata.name "maas-default-gateway" }}{{ $gw = $n }}{{ else if and (not $gw) (contains "maas" (lower .metadata.name)) }}{{ $gw = $n }}{{ end }}
+{{- end }}
+{{- end }}
+{{- $gw | default "openshift-ingress/maas-default-gateway" }}
 {{- end }}

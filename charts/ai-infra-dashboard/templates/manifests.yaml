@@ -13858,7 +13858,7 @@ spec:
             envFrom:
             - configMapRef:
                 name: agg-backup-params-{{ include "aid.data.agg-backup-params" $ | sha256sum | trunc 10 }}
-            image: {{ include "aid.image" (list $ $.Values.images.cli) }}
+            image: {{ include "aid.image" (list $ $.Values.images.cli "cli:latest") }}
             name: snapshot
             resources:
               requests:
@@ -13939,7 +13939,7 @@ spec:
             envFrom:
             - configMapRef:
                 name: agg-backup-params-{{ include "aid.data.agg-backup-params" $ | sha256sum | trunc 10 }}
-            image: {{ include "aid.image" (list $ $.Values.images.cli) }}
+            image: {{ include "aid.image" (list $ $.Values.images.cli "cli:latest") }}
             name: snapshot
             resources:
               requests:
@@ -14095,7 +14095,7 @@ spec:
         command:
         - /bin/sh
         - -c
-        image: {{ include "aid.image" (list $ $.Values.images.oauthProxy) }}
+        image: {{ include "aid.image" (list $ $.Values.images.oauthProxy "oauth-proxy:v4.4") }}
         name: oauth-proxy
         ports:
         - containerPort: 8443

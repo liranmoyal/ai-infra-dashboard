@@ -15,6 +15,9 @@ images:
   oauthProxy: {repository: registry.redhat.io/openshift4/ose-oauth-proxy-rhel9, tag: "v4.20", digest: "sha256:0462eef0152a565795caa0a8e883bc0d0a0d8cbf04a0fafed7f930dddee1331c"}
   prometheus: {repository: quay.io/prometheus/prometheus, tag: "v3.17.0", digest: "sha256:6f3b8b7ead4fb2d146b89503b5d244ee51dfa58316badee0fabbbca78c141438"}
 
+# openshift: take oauth-proxy and oc from the cluster's release image streams (openshift/oauth-proxy:v4.4, cli:latest),
+# so they match the OpenShift version and are already mirrored with the release; false = the pinned images above.
+releaseImages: true
 # Pull secrets added to every pod, e.g. [{name: mirror-pull}].
 imagePullSecrets: []
 
@@ -30,6 +33,8 @@ gpuOperatorNamespace: nvidia-gpu-operator
 # Namespace of the LiteLLM gateway to scrape (optional; no pod there = no target). Its API key goes in Secret
 # litellm-metrics-token in the release namespace (docs/operations.md, "LiteLLM gateway").
 litellm: {namespace: litellm}
+# MaaS gateway as namespace/name; empty = detect at install (maas-default-gateway, else a Gateway named *maas*).
+maas: {gateway: ""}
 # Alertmanager HOST:PORT for Prometheus A and B; empty = rules run, alerts go nowhere.
 alertmanager: ""
 

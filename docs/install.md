@@ -99,7 +99,8 @@ Mirror the images, carry the package in, install from your registry.
 ### Mirror the images
 
 `images.txt` lists every image, pinned by digest. The packages do not contain the images. `ose-oauth-proxy` and
-`ose-cli` (backup only) need a Red Hat pull secret on the connected side. `tests/test-airgap.sh` rehearses the copy with skopeo; `oc-mirror`
+`ose-cli` (backup only) need a Red Hat pull secret on the connected side. On OpenShift both come from the cluster's
+release (already mirrored), so you only need them for Kubernetes or `releaseImages=false`. `tests/test-airgap.sh` rehearses the copy with skopeo; `oc-mirror`
 itself was not run.
 
 No image to build: the chart runs these upstream images and carries its own dashboards, rules and config.
@@ -238,9 +239,11 @@ Helm: `helm uninstall aid -n ai-infra-monitoring` keeps the Prometheus volumes a
 | `--with-backup` | [Backup overlay](#back-up-prometheus-b). | No snapshots of Prometheus B. |
 | `--dry-run` | Render only. | |
 
-It detects the platform, GPU Operator, Kueue, MaaS (Kuadrant) and LokiStack, creates the `loki-token` Secret (and
+It detects the platform, GPU Operator, Kueue, MaaS (Kuadrant and its gateway) and LokiStack, creates the `loki-token` Secret (and
 `grafana-admin` on Kubernetes), writes `manifests/overlays/site/`, applies it, waits, checks health and prints the
-Grafana URL. Re-running is safe, but use the same flags or the overlays you left out are not updated.
+Grafana URL. On OpenShift, oauth-proxy and `oc` come from the cluster's release image streams
+(`openshift/oauth-proxy:v4.4`, `openshift/cli:latest`): they match the OpenShift version and are mirrored with the
+release, so they need no copy. Re-running is safe, but use the same flags or the overlays you left out are not updated.
 
 At the end it lists namespaces that run GPU pods without a `client` label, each with a
 `label namespace <ns> client=<team>` command. It never labels anything itself.
@@ -258,6 +261,8 @@ release namespace (`-n`). The chart also creates Secret `loki-token` (long-lived
 | `kueue.namespace` | `openshift-kueue-operator` | Kueue controller namespace; `kueue.enabled=false` drops its scrape job. |
 | `litellm.namespace` | `litellm` | LiteLLM gateway namespace. Key: Secret `litellm-metrics-token` ([operations.md](operations.md#litellm-gateway)). |
 | `alertmanager` | empty | Alertmanager `HOST:PORT`. |
+| `maas.gateway` | empty | MaaS gateway `namespace/name`; empty = found at install (`maas-default-gateway`, else a Gateway named `*maas*`). |
+| `releaseImages` | `true` | OpenShift: oauth-proxy and `oc` from the cluster's release image streams (as `install.sh`). |
 | `global.imageRegistry` | empty | Replaces the registry of every image ([Air-gapped](#air-gapped)). |
 | `imagePullSecrets` | `[]` | Pull secrets for every pod (Kubernetes with a private registry). |
 | `storageClass` | empty | Storage class of the Prometheus volumes; empty = the cluster default. |
@@ -312,8 +317,8 @@ Lines marked `PARAM` in `manifests/base/config/`:
 
 - `prometheus-raw.yml`: Alertmanager address (`targets: []`); model-pod label selectors of the `vllm`, `llm-d` and
   `llm-d-epp` jobs; Kueue namespace (`openshift-kueue-operator`); Kuadrant namespaces of the `maas-limitador` and
-  `maas-authorino` jobs (`kuadrant-system, rh-connectivity-link`); MaaS gateway name (`maas-default-gateway`);
-  `dcgm-exporter` namespace (`nvidia-gpu-operator`). `install.sh` sets the dcgm-exporter and Kuadrant ones.
+  `maas-authorino` jobs (`kuadrant-system, rh-connectivity-link`); MaaS gateway namespace and name (`openshift-ingress`, `maas-default-gateway`);
+  `dcgm-exporter` namespace (`nvidia-gpu-operator`). `install.sh` sets the dcgm-exporter, Kuadrant and MaaS gateway ones.
 - `prometheus-agg.yml`: the same Alertmanager block. `make check` fails if the two differ.
 - `ksm-crs.yaml`: Kueue API version (`kueue.x-k8s.io/v1beta2` on the sandbox).
 

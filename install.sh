@@ -101,6 +101,11 @@ else kueue_ns="" kueue_api=""; log "Kueue not found: the quota panels stay empty
 maas_ns=$("$C" get deploy -A -l app=limitador -o jsonpath='{.items[*].metadata.namespace}' 2>/dev/null | awk '{print $1}' || true)
 if [ -n "$maas_ns" ]; then log "MaaS rate limiting (Limitador): namespace $maas_ns"
 else log "no Limitador found: the MaaS panels stay empty"; fi
+# MaaS gateway: maas-default-gateway if present, else the first Gateway whose name has "maas" (namespace/name).
+gws=$("$C" get gateway.gateway.networking.k8s.io -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name}{"\n"}{end}' 2>/dev/null || true)
+maas_gw=$(grep -m1 '/maas-default-gateway$' <<<"$gws" || grep -m1 -i '/[^/]*maas' <<<"$gws" || true)
+if [ -n "$maas_gw" ]; then log "MaaS gateway: $maas_gw"
+else log "no MaaS gateway (Gateway named *maas*): the MaaS gateway panel stays empty"; fi
 
 loki_svc=$("$C" -n openshift-logging get svc -l app.kubernetes.io/component=lokistack-gateway \
   -o jsonpath='{.items[*].metadata.name}' 2>/dev/null | awk '{print $1}')
@@ -131,15 +136,16 @@ fi
 # --- Generate manifests/overlays/site --------------------------------------------------------------
 rm -rf "$SITE"; mkdir -p "$SITE"
 # PARAM lines of the shipped configs, rewritten into copies (an unchanged copy renders identically).
-am_sed="" ns_sed="" api_sed="" gpu_sed="" litellm_sed="" maas_sed=""
+am_sed="" ns_sed="" api_sed="" gpu_sed="" litellm_sed="" maas_sed="" gw_sed=""
 [ -z "$AM" ] || am_sed="s/- targets: \[\]/- targets: [$AM]/"
 [ -z "$kueue_ns" ] || ns_sed="/# PARAM Kueue namespace/s/names: \[[^]]*\]/names: [$kueue_ns]/"
 [ -z "$litellm_ns" ] || litellm_sed="/# PARAM LiteLLM namespace/s/names: \[[^]]*\]/names: [$litellm_ns]/"
 # The dcgm-exporter job's namespace (shipped: nvidia-gpu-operator, the OpenShift default).
 [ -z "$gpu_ns" ] || gpu_sed="/job_name: dcgm-exporter/,/names:/s/names: \[[^]]*\]/names: [$gpu_ns]/"
 [ -z "$maas_ns" ] || maas_sed="/# PARAM Kuadrant/s/names: \[[^]]*\]/names: [$maas_ns]/"
+[ -z "$maas_gw" ] || gw_sed="/job_name: maas-gateway/,/gateway-name=/{s/names: \[[^]]*\]/names: [${maas_gw%/*}]/;s/gateway-name=[^ ]*/gateway-name=${maas_gw#*/}/;}"
 [ -z "$kueue_api" ] || api_sed="s/(group: kueue\.x-k8s\.io, version: )v1beta[0-9]+/\1$kueue_api/"
-sed -E -e "$am_sed" -e "$ns_sed" -e "$gpu_sed" -e "$litellm_sed" -e "$maas_sed" manifests/base/config/prometheus-raw.yml >"$SITE/prometheus-raw.yml"
+sed -E -e "$am_sed" -e "$ns_sed" -e "$gpu_sed" -e "$litellm_sed" -e "$maas_sed" -e "$gw_sed" manifests/base/config/prometheus-raw.yml >"$SITE/prometheus-raw.yml"
 sed -E -e "$am_sed" manifests/base/config/prometheus-agg.yml >"$SITE/prometheus-agg.yml"
 sed -E -e "$api_sed" manifests/base/config/ksm-crs.yaml >"$SITE/ksm-crs.yaml"
 [ -z "$ING" ] || sed "s/grafana\.example\.com/$ING/" manifests/overlays/kubernetes/ingress.yaml >"$SITE/ingress.yaml"
@@ -171,11 +177,25 @@ loki=https://$loki_svc.openshift-logging.svc:8080/api/logs/v1
     echo "    patch: '[{\"op\": \"add\", \"path\": \"/spec/jobTemplate/spec/template/spec/securityContext\", \"value\": {\"runAsUser\": 65534, \"runAsGroup\": 65534}}]'"
   fi
 } >"$SITE/kustomization.yaml"
+# OpenShift: oauth-proxy and oc from this cluster's own release (image streams in namespace openshift): they match its
+# version, are pinned by digest, and a disconnected cluster mirrors them with the release. Fallback: the pinned images.
+rel=""
+if [ "$PLATFORM" = openshift ]; then
+  for pair in ose-oauth-proxy-rhel9=oauth-proxy:v4.4 ose-cli-rhel9=cli:latest; do
+    ref=$("$C" -n openshift get istag "${pair#*=}" -o jsonpath='{.image.dockerImageReference}' 2>/dev/null || true)
+    if [[ $ref != *@sha256:* ]]; then log "no image stream openshift/${pair#*=}: using the pinned ${pair%%=*}"; continue; fi
+    [ -n "$rel" ] || echo "images:" >>"$SITE/kustomization.yaml"
+    echo "  - {name: registry.redhat.io/openshift4/${pair%%=*}, newName: ${ref%@*}, digest: ${ref#*@}}" >>"$SITE/kustomization.yaml"
+    rel+=" ${ref%@*} "
+  done
+  [ -z "$rel" ] || log "oauth-proxy and oc: from this cluster's release image streams (not mirrored by tools/images.sh)"
+fi
 if [ -n "$REG" ]; then  # same mapping as docs/install.md "Mirror the images": REG/<path without the source registry>
   imgs=$(render "$SITE" | sed -nE 's/^[[:space:]]*(-[[:space:]]+)?image:[[:space:]]*"?([^"[:space:]]+)"?.*/\2/p' | sort -u)
-  echo "images:" >>"$SITE/kustomization.yaml"
+  [ -n "$rel" ] || echo "images:" >>"$SITE/kustomization.yaml"
   while read -r img; do
     name=${img%@*}; [[ ${name##*/} != *:* ]] || name=${name%:*}  # tag and digest stay
+    [[ $rel != *" $name "* ]] || continue  # release images come through the cluster's own mirror
     echo "  - {name: $name, newName: $REG/${name#*/}}" >>"$SITE/kustomization.yaml"
   done <<<"$imgs"
 fi

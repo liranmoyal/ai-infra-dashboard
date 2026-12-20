@@ -118,7 +118,8 @@ def template(kind, name, d, images):
     for ref in sorted(set(re.findall(r"^\s*(?:- )?image: (\S+)$", d, re.M))):
         key, repo, tag, digest = image_ref(ref)
         images[key] = (repo, tag, digest)
-        d = d.replace(f"image: {ref}", f'image: {{{{ include "aid.image" (list $ $.Values.images.{key}) }}}}')
+        ist = {"oauthProxy": ' "oauth-proxy:v4.4"', "cli": ' "cli:latest"'}.get(key, "")  # openshift/ image stream tag
+        d = d.replace(f"image: {ref}", f'image: {{{{ include "aid.image" (list $ $.Values.images.{key}{ist}) }}}}')
     d = re.sub(r"^( +)serviceAccountName: \S+\n", lambda m: m.group(0) + (
         "{{- with $.Values.imagePullSecrets }}\n"
         f"{m.group(1)}imagePullSecrets:\n"
@@ -143,6 +144,8 @@ def template(kind, name, d, images):
         d = sub(d, "names: [nvidia-gpu-operator]", "names: [{{ $.Values.gpuOperatorNamespace }}]")
         d = sub(d, "names: [openshift-kueue-operator]", "names: [{{ $.Values.kueue.namespace }}]")
         d = sub(d, "names: [litellm]", "names: [{{ $.Values.litellm.namespace }}]")
+        d = sub(d, "names: [openshift-ingress]", 'names: [{{ include "aid.maasGateway" $ | splitList "/" | first }}]')
+        d = sub(d, "gateway-name=maas-default-gateway", 'gateway-name={{ include "aid.maasGateway" $ | splitList "/" | last }}')
         d = kueue_block(d)
     if kind == "ConfigMap" and name == "ksm-crs":
         d = sub(d, r"(group: kueue\.x-k8s\.io, version: )v1beta\d", r"\1{{ $.Values.kueue.apiVersion }}", regex=True)
@@ -256,6 +259,9 @@ global:
 # The five images, pinned by digest: keep the digest so a mirrored install runs exactly the tested image.
 images:
 {images}
+# openshift: take oauth-proxy and oc from the cluster's release image streams (openshift/oauth-proxy:v4.4, cli:latest),
+# so they match the OpenShift version and are already mirrored with the release; false = the pinned images above.
+releaseImages: true
 # Pull secrets added to every pod, e.g. [{{name: mirror-pull}}].
 imagePullSecrets: []
 
@@ -271,6 +277,8 @@ gpuOperatorNamespace: nvidia-gpu-operator
 # Namespace of the LiteLLM gateway to scrape (optional; no pod there = no target). Its API key goes in Secret
 # litellm-metrics-token in the release namespace (docs/operations.md, "LiteLLM gateway").
 litellm: {{namespace: litellm}}
+# MaaS gateway as namespace/name; empty = detect at install (maas-default-gateway, else a Gateway named *maas*).
+maas: {{gateway: ""}}
 # Alertmanager HOST:PORT for Prometheus A and B; empty = rules run, alerts go nowhere.
 alertmanager: ""
 

@@ -431,10 +431,10 @@
         kubernetes_sd_configs:
           - role: pod
             namespaces:
-              names: [openshift-ingress]
+              names: [{{ include "aid.maasGateway" $ | splitList "/" | first }}]
             selectors:
               - role: pod
-                label: gateway.networking.k8s.io/gateway-name=maas-default-gateway
+                label: gateway.networking.k8s.io/gateway-name={{ include "aid.maasGateway" $ | splitList "/" | last }}
         relabel_configs:
           - source_labels: [__meta_kubernetes_pod_phase]
             regex: Running
