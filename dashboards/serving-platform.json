@@ -3010,6 +3010,605 @@
             "x": 12,
             "y": 96
           }
+        },
+        {
+          "type": "table",
+          "title": "Team budgets",
+          "description": "Each LiteLLM team: its budget, what is left, and the share used; at 100% its keys are refused.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "max by (team_alias) (litellm_team_max_budget_metric) > 0",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "min by (team_alias) (litellm_remaining_team_budget_metric)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  1\n-\n    min by (team_alias) (litellm_remaining_team_budget_metric)\n  /\n    (max by (team_alias) (litellm_team_max_budget_metric) > 0)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "No LiteLLM budgets set",
+              "custom": {
+                "align": "auto",
+                "minWidth": 80
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Budget"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Left"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Used"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Used",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "names": [
+                    "team_alias",
+                    "Value #A",
+                    "Value #B",
+                    "Value #C"
+                  ]
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "renameByName": {
+                  "team_alias": "Team",
+                  "Value #A": "Budget",
+                  "Value #B": "Left",
+                  "Value #C": "Used"
+                },
+                "indexByName": {
+                  "team_alias": 0,
+                  "Value #A": 1,
+                  "Value #B": 2,
+                  "Value #C": 3
+                }
+              }
+            }
+          ],
+          "id": 34,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 104
+          }
+        },
+        {
+          "type": "table",
+          "title": "Key budgets",
+          "description": "Each LiteLLM key with a budget: the budget, what is left, and the share used.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "max by (api_key_alias) (litellm_api_key_max_budget_metric) > 0",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "min by (api_key_alias) (litellm_remaining_api_key_budget_metric)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  1\n-\n    min by (api_key_alias) (litellm_remaining_api_key_budget_metric)\n  /\n    (max by (api_key_alias) (litellm_api_key_max_budget_metric) > 0)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "No LiteLLM budgets set",
+              "custom": {
+                "align": "auto",
+                "minWidth": 80
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Budget"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Left"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Used"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Used",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "names": [
+                    "api_key_alias",
+                    "Value #A",
+                    "Value #B",
+                    "Value #C"
+                  ]
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "renameByName": {
+                  "api_key_alias": "Key",
+                  "Value #A": "Budget",
+                  "Value #B": "Left",
+                  "Value #C": "Used"
+                },
+                "indexByName": {
+                  "api_key_alias": 0,
+                  "Value #A": 1,
+                  "Value #B": 2,
+                  "Value #C": 3
+                }
+              }
+            }
+          ],
+          "id": 35,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 104
+          }
+        },
+        {
+          "type": "table",
+          "title": "Gateway users in the time range",
+          "description": "Per key and user over the selected time range: requests, tokens, spend, refusals.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  sum by (api_key_alias, team_alias, user) (\n    increase(litellm_proxy_total_requests_metric_total[$__range])\n  )\n>\n  0",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (api_key_alias, team_alias, user) (increase(litellm_total_tokens_metric_total[$__range]))",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (api_key_alias, team_alias, user) (increase(litellm_spend_metric_total[$__range]))",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "D",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (api_key_alias, team_alias, user) (\n  increase(litellm_proxy_total_requests_metric_total{status_code=\"429\"}[$__range])\n)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "LiteLLM not detected",
+              "custom": {
+                "align": "auto",
+                "minWidth": 80
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*"
+                },
+                "properties": [
+                  {
+                    "id": "noValue",
+                    "value": "0"
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Requests"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Tokens"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Spend"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Refused (429)"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Tokens",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "names": [
+                    "api_key_alias",
+                    "team_alias",
+                    "user",
+                    "Value #A",
+                    "Value #B",
+                    "Value #C",
+                    "Value #D"
+                  ]
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "renameByName": {
+                  "api_key_alias": "Key",
+                  "team_alias": "Team",
+                  "user": "User",
+                  "Value #A": "Requests",
+                  "Value #B": "Tokens",
+                  "Value #C": "Spend",
+                  "Value #D": "Refused (429)"
+                },
+                "indexByName": {
+                  "api_key_alias": 0,
+                  "team_alias": 1,
+                  "user": 2,
+                  "Value #A": 3,
+                  "Value #B": 4,
+                  "Value #C": 5,
+                  "Value #D": 6
+                }
+              }
+            }
+          ],
+          "id": 36,
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 112
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "Spend per team",
+          "description": "LiteLLM spend per team, per hour.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (team_alias) (increase(litellm_spend_metric_total[1h]))",
+              "legendFormat": "{{team_alias}}",
+              "range": true,
+              "instant": false,
+              "interval": "1h"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 2,
+              "noValue": "LiteLLM not detected",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 60,
+                "gradientMode": "opacity",
+                "drawStyle": "bars",
+                "stacking": {
+                  "mode": "none"
+                }
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 37,
+          "gridPos": {
+            "h": 8,
+            "w": 24,
+            "x": 0,
+            "y": 120
+          }
         }
       ],
       "id": 28,
@@ -3106,21 +3705,21 @@
               }
             }
           ],
-          "id": 35,
+          "id": 39,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 105
+            "y": 129
           }
         }
       ],
-      "id": 34,
+      "id": 38,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 104
+        "y": 128
       }
     },
     {
@@ -3217,12 +3816,12 @@
               }
             }
           ],
-          "id": 37,
+          "id": 41,
           "gridPos": {
             "h": 6,
             "w": 24,
             "x": 0,
-            "y": 113
+            "y": 137
           }
         },
         {
@@ -3335,12 +3934,12 @@
               "sort": "desc"
             }
           },
-          "id": 38,
+          "id": 42,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 119
+            "y": 143
           }
         },
         {
@@ -3473,21 +4072,21 @@
               }
             }
           ],
-          "id": 39,
+          "id": 43,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 119
+            "y": 143
           }
         }
       ],
-      "id": 36,
+      "id": 40,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 112
+        "y": 136
       }
     },
     {
@@ -3617,12 +4216,12 @@
               "sort": "desc"
             }
           },
-          "id": 41,
+          "id": 45,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 128
+            "y": 152
           }
         },
         {
@@ -3812,12 +4411,12 @@
               }
             }
           ],
-          "id": 42,
+          "id": 46,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 136
+            "y": 160
           }
         },
         {
@@ -3862,12 +4461,12 @@
             "wrapLogMessage": true,
             "enableLogDetails": true
           },
-          "id": 43,
+          "id": 47,
           "gridPos": {
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 144
+            "y": 168
           }
         },
         {
@@ -3955,21 +4554,21 @@
               }
             }
           ],
-          "id": 44,
+          "id": 48,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 154
+            "y": 178
           }
         }
       ],
-      "id": 40,
+      "id": 44,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 127
+        "y": 151
       }
     }
   ]

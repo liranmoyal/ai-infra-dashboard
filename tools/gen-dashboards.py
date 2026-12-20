@@ -199,6 +199,10 @@ PANEL_HELP = {
     "Gateway backend failures and fallbacks": "Failed backend calls, and requests moved to a fallback model.",
     "Gateway backends down": "Each LiteLLM backend: 0 healthy, 1 partly failing, 2 down.",
     "Gateway time vs model time": "Average request time through LiteLLM and of the model call alone; the gap is the gateway.",
+    "Team budgets": "Each LiteLLM team: its budget, what is left, and the share used; at 100% its keys are refused.",
+    "Key budgets": "Each LiteLLM key with a budget: the budget, what is left, and the share used.",
+    "Gateway users in the time range": "Per key and user over the selected time range: requests, tokens, spend, refusals.",
+    "Spend per team": "LiteLLM spend per team, per hour.",
     "Llama Stack and Guardrails status": "Phase of each Llama Stack and Guardrails deployment.",
     "OpenShift AI parts not ready": "OpenShift AI components, model servers and Ray clusters not ready.",
     "MaaS requests, rate-limited, errors": "MaaS gateway requests, rate-limit refusals (429) and server errors (5xx).",
@@ -1054,6 +1058,36 @@ def serving_platform():
         mean("litellm_request_total_latency_metric", "{{model_group}} total", "A", "model_group", ""),
         mean("litellm_llm_api_latency_metric", "{{model_group}} model", "B", "model_group", "")],
         unit="s", noValue=no_litellm), 12, 8)
+
+    def budgets(title, by, name, left, cap):
+        used = f"1 - min by ({by}) ({left}) / (max by ({by}) ({cap}) > 0)"
+        b = table(title, [t(f"max by ({by}) ({cap}) > 0", ref="A", instant=True, fmt="table"),
+                          t(f"min by ({by}) ({left})", ref="B", instant=True, fmt="table"),
+                          t(used, ref="C", instant=True, fmt="table")],
+                  {by: name, "Value #A": "Budget", "Value #B": "Left", "Value #C": "Used"},
+                  overrides=[money("Budget"), money("Left"), unit_override("Used", "percentunit")],
+                  noValue="No LiteLLM budgets set")
+        b["options"]["sortBy"] = [{"displayName": "Used", "desc": True}]
+        return b
+    L.add(budgets("Team budgets", "team_alias", "Team", "litellm_remaining_team_budget_metric",
+                  "litellm_team_max_budget_metric"), 12, 8)
+    L.add(budgets("Key budgets", "api_key_alias", "Key", "litellm_remaining_api_key_budget_metric",
+                  "litellm_api_key_max_budget_metric"), 12, 8)
+    who = "api_key_alias, team_alias, user"
+    users = table("Gateway users in the time range", [
+        t(f"sum by ({who}) (increase({req}[$__range])) > 0", ref="A", instant=True, fmt="table"),
+        t(f"sum by ({who}) (increase(litellm_total_tokens_metric_total[$__range]))", ref="B", instant=True, fmt="table"),
+        t(f"sum by ({who}) (increase(litellm_spend_metric_total[$__range]))", ref="C", instant=True, fmt="table"),
+        t(f'sum by ({who}) (increase({req}{{status_code="429"}}[$__range]))', ref="D", instant=True, fmt="table")],
+        {"api_key_alias": "Key", "team_alias": "Team", "user": "User", "Value #A": "Requests", "Value #B": "Tokens",
+         "Value #C": "Spend", "Value #D": "Refused (429)"},
+        overrides=[unit_override("Requests", "short"), unit_override("Tokens", "short"), money("Spend"),
+                   unit_override("Refused (429)", "short")], noValue=no_litellm, cell_noValue="0")
+    users["options"]["sortBy"] = [{"displayName": "Tokens", "desc": True}]
+    L.add(users, 24, 8)
+    L.add(ts("Spend per team", [
+        t("sum by (team_alias) (increase(litellm_spend_metric_total[1h]))", "{{team_alias}}", interval="1h")],
+        unit="short", decimals=2, bars=True, noValue=no_litellm), 24, 8)
     L.row("Llama Stack and Guardrails", collapsed=True)
     L.add(table("Llama Stack and Guardrails status", [
         t("llamastack:distribution_phase:info", ref="A", instant=True, fmt="table"),
