@@ -44,7 +44,7 @@ site_help() {
     INGRESS_HOST) echo "kubernetes only: Grafana Ingress host; empty = port-forward" ;;
     REGISTRY) echo "mirror registry host[:port][/path] (tools/images.sh load); empty = the public registries" ;;
     STORAGE_CLASS) echo "storage class of the Prometheus volumes (immutable after the first install)" ;;
-    ALERTMANAGER) echo "Alertmanagers, comma-separated: openshift (built-in), HOST[:PORT], NAMESPACE/SERVICE, http://HOST[:PORT]; none = off; empty = openshift on OpenShift" ;;
+    ALERTMANAGER) echo "Alertmanagers, comma-separated: openshift (built-in), HOST[:PORT], NAMESPACE/SERVICE, http(s)://HOST[:PORT] (https: port 443); none = off; empty = openshift on OpenShift" ;;
     REMOTE_WRITE_URLS) echo "long-term remote write of Prometheus B, comma-separated http(s) URLs; empty = none" ;;
     REMOTE_WRITE_SECRET) echo "Secret in the monitoring namespace with key token, or username and password (optional ca.crt); empty = no auth" ;;
     LITELLM_NAMESPACE) echo "namespace of the LiteLLM to scrape; empty = detect" ;;

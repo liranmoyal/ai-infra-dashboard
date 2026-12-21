@@ -63,6 +63,8 @@ check test "$(grep -c -- '- targets: \[\]' "$tmp/am.yaml")" -eq 2
 run --alertmanager am.corp >"$tmp/am.yaml"; check test "$(grep -c -- '- targets: \[am.corp:9093\]' "$tmp/am.yaml")" -eq 2
 check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 0
 run --alertmanager http://am.corp:9095/x >"$tmp/am.yaml"; check test "$(grep -c -- '- targets: \[am.corp:9095\]' "$tmp/am.yaml")" -eq 2
+run --alertmanager https://am.corp >"$tmp/am.yaml"; check test "$(grep -c -- '- targets: \[am.corp:443\]' "$tmp/am.yaml")" -eq 2
+check test "$(grep -c -- '- scheme: https$' "$tmp/am.yaml")" -eq 2
 run --alertmanager openshift,mon/alertmanager >"$tmp/am.yaml"
 check test "$(grep -c -- '- targets: \[alertmanager.mon.svc:9093\]' "$tmp/am.yaml")" -eq 2
 check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 2

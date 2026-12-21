@@ -145,7 +145,10 @@ def template(kind, name, d, images):
         # entry (the snippet install.sh inserts too).
         with open(os.path.join(ROOT, "manifests", "overlays", "openshift-alertmanager", "alerting.yml")) as f:
             ocp = "".join("    " + l for l in f)
+        tls = ("        # https Alertmanagers (--alertmanager https://...), verified with the system CAs.\n"
+               "        - scheme: https\n          static_configs:\n            - targets: [{{ . }}]\n")
         d = sub(d, "- targets: []\n", '- targets: [{{ include "aid.amTargets" $ }}]\n'
+                f'{{{{- with include "aid.amTlsTargets" $ }}}}\n{tls}{{{{- end }}}}\n'
                 f'{{{{- if include "aid.amOpenShift" $ }}}}\n{ocp}{{{{- end }}}}\n')
         # remoteWrite.raw adds to A's list (after the write to B); remoteWrite.agg is B's own list.
         block = ("{{- with $.Values.remoteWrite.raw }}{{ toYaml . | nindent 6 }}{{- end }}" if name == "prometheus-raw-config"
@@ -172,9 +175,9 @@ def template(kind, name, d, images):
         uid = "alertmanager-external" if "uid: openshift-monitoring" in d else "alertmanager"
         d = sub(d, "      # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.\n",
                 "      # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.\n"
-                '{{- with include "aid.amTargets" $ | splitList ", " | first }}\n'
+                '{{- with include "aid.amDsUrl" $ }}\n'
                 f"      - name: {uid}\n        uid: {uid}\n        type: alertmanager\n        access: proxy\n"
-                "        url: http://{{ . }}\n        editable: false\n        jsonData:\n"
+                "        url: {{ . }}\n        editable: false\n        jsonData:\n"
                 "          implementation: prometheus\n          handleGrafanaManagedAlerts: false\n{{- end }}\n")
     if kind == "ConfigMap" and name == "prometheus-raw-config":
         d = sub(d, "names: [nvidia-gpu-operator]", "names: [{{ $.Values.gpuOperatorNamespace }}]")

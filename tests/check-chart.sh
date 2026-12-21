@@ -134,6 +134,11 @@ for f in "am.corp=am.corp:9093" "http://am.corp:9095/x=am.corp:9095" "mon/am=am.
   [ "$(am_targets --set platform=kubernetes --set "alertmanager=${f%%=*}")" = "- targets: [${f#*=}]" ] ||
     fail "alertmanager=${f%%=*} does not give ${f#*=}"
 done
+# https://HOST -> its own "scheme: https" entry, port 443 by default; Grafana's data source keeps https.
+helm template aid "$chart" --set storageClass=x --set platform=kubernetes --set alertmanager=https://am.corp >"$tmp/am-tls.yaml"
+[ "$(grep -c -- '- targets: \[am.corp:443\]$' "$tmp/am-tls.yaml")" -eq 2 ] || fail "alertmanager=https://am.corp is not am.corp:443 in A and B"
+[ "$(grep -c -- '- scheme: https$' "$tmp/am-tls.yaml")" -eq 2 ] || fail "https Alertmanager entry has no scheme: https"
+grep -q '^        url: https://am.corp:443$' "$tmp/am-tls.yaml" || fail "https Alertmanager data source URL wrong"
 echo "chart: namespace, SCC, remote write, alertmanager and global.platform options render valid configs"
 
 # Umbrella charts/ai-platform, offline (file:// dependencies): production defaults = monitoring stack + /llm bot;

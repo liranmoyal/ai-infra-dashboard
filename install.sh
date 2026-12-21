@@ -14,7 +14,7 @@
 #   --storage-class SC      storage class of the Prometheus volumes (default: the cluster's default class)
 #   --alertmanager LIST     Alertmanagers that Prometheus A and B send alerts to, comma-separated. Default: on OpenShift
 #                           the built-in alertmanager-main (openshift), on Kubernetes none; "none" turns alerts off.
-#                           Entries: openshift, HOST (port 9093), HOST:PORT, NAMESPACE/SERVICE[:PORT], http://HOST[:PORT].
+#                           Entries: openshift, HOST (port 9093), HOST:PORT, NAMESPACE/SERVICE[:PORT], http(s)://HOST[:PORT] (https: port 443, system CAs).
 #                           Grafana gets a data source for the first one that is not openshift (OpenShift always has the built-in one).
 #   --with-profiling        also enable DCGM profiling fields: PATCHES the GPU Operator ClusterPolicy (DCGM exporter restarts)
 #   --with-backup           also install the daily VolumeSnapshot CronJob of Prometheus B (manifests/overlays/agg-backup)
@@ -80,7 +80,7 @@ done
 [[ -z $REG || $REG =~ ^[A-Za-z0-9.:/_-]+$ ]] || die "--registry '$REG' is not a registry host[/path]"
 [[ -z $SC || $SC =~ ^[a-z0-9.-]+$ ]] || die "--storage-class '$SC' is not a storage class name"
 [[ -z $AM || $AM =~ ^$AM_RE(,$AM_RE)*$ ]] ||
-  die "--alertmanager '$AM' is not a comma-separated list of openshift, none, HOST[:PORT], NAMESPACE/SERVICE[:PORT], http://HOST[:PORT]"
+  die "--alertmanager '$AM' is not a comma-separated list of openshift, none, HOST[:PORT], NAMESPACE/SERVICE[:PORT], http(s)://HOST[:PORT]"
 # Alertmanager list -> what Prometheus needs: openshift kept, none dropped, the rest HOST:PORT (port 9093 by default).
 # Same rules as the chart's aid.amList.
 am_norm() {
@@ -89,7 +89,8 @@ am_norm() {
     case $e in
       '' | none) continue ;;
       openshift) am+=(openshift); continue ;;
-      http://* | https://*) e=${e#*://}; e=${e%%/*} ;;  # shortcut: the scheme is dropped, Prometheus talks http
+      http://*) e=${e#http://}; e=${e%%/*} ;;
+      https://*) e=${e#https://}; e=${e%%/*}; [[ $e == *:* ]] || e+=:443; am+=("https://$e"); continue ;;
       */*) local svc=${e#*/}; e=${svc%%:*}.${e%%/*}.svc; [[ $svc != *:* ]] || e+=:${svc#*:} ;;
     esac
     [[ $e == *:* ]] || e+=:9093
@@ -204,7 +205,8 @@ fi
 [ -n "$AM" ] || AM=${det_ALERTMANAGER:-}  # OpenShift: the built-in Alertmanager unless told otherwise (none = off)
 AM=$(am_norm "$AM")
 AM_OCP=""; [[ ,$AM, != *,openshift,* ]] || AM_OCP=1
-AM_EXT=$(tr ',' '\n' <<<"$AM" | grep -vx openshift | paste -sd, - || true)  # the HOST:PORT ones
+AM_EXT=$(tr ',' '\n' <<<"$AM" | grep -vx openshift | grep -v '^https://' | paste -sd, - || true)  # the HOST:PORT ones (http)
+AM_TLS=$(tr ',' '\n' <<<"$AM" | sed -n 's#^https://##p' | paste -sd, - || true)  # https://HOST:PORT ones, scheme stripped
 [ -z "$ING" ] || [ "$PLATFORM" = kubernetes ] || die "--ingress-host is for --platform kubernetes; OpenShift gets the Route"
 [ -z "$AM_OCP" ] || [ "$PLATFORM" = openshift ] || die "--alertmanager openshift needs --platform openshift"
 [ -n "$SC" ] || die "no default storage class (annotation storageclass.kubernetes.io/is-default-class): pass --storage-class or set STORAGE_CLASS ($C get sc)"
@@ -274,16 +276,25 @@ am_sed="" ns_sed="" api_sed="" gpu_sed="" litellm_sed="" maas_sed="" gw_sed=""
 sed -E -e "$am_sed" -e "$ns_sed" -e "$gpu_sed" -e "$litellm_sed" -e "$maas_sed" -e "$gw_sed" manifests/base/config/prometheus-raw.yml >"$SITE/prometheus-raw.yml"
 sed -E -e "$am_sed" manifests/base/config/prometheus-agg.yml >"$SITE/prometheus-agg.yml"
 [ -z "$RW_URLS" ] || { echo "remote_write:"; rw_entries "  "; } >>"$SITE/prometheus-agg.yml"
+if [ -n "$AM_TLS" ]; then  # https Alertmanagers: one more entry, verified with the image's system CAs
+  printf '    # https Alertmanagers (--alertmanager https://...), verified with the system CAs.\n    - scheme: https\n      static_configs:\n        - targets: [%s]\n' "${AM_TLS//,/, }" >"$SITE/am-tls.yml"
+  for f in "$SITE/prometheus-raw.yml" "$SITE/prometheus-agg.yml"; do
+    awk 'FNR == NR { add = add $0 "\n"; next } { print } /^        - targets: \[/ && !done { printf "%s", add; done = 1 }' \
+      "$SITE/am-tls.yml" "$f" >"$f.new" && mv "$f.new" "$f"
+  done
+  rm -f "$SITE/am-tls.yml"
+fi
 if [ -n "$AM_OCP" ]; then  # the built-in Alertmanager: one more alertmanagers entry, after the static one
   for f in "$SITE/prometheus-raw.yml" "$SITE/prometheus-agg.yml"; do
     awk 'FNR == NR { add = add $0 "\n"; next } { print } /^        - targets: \[/ && !done { printf "%s", add; done = 1 }' \
       manifests/overlays/openshift-alertmanager/alerting.yml "$f" >"$f.new" && mv "$f.new" "$f"
   done
 fi
-if [ -n "$AM_EXT" ]; then  # Grafana data source for the first HOST:PORT (uid alertmanager-external next to the built-in one)
+am_ds=""; if [ -n "$AM_EXT" ]; then am_ds=http://${AM_EXT%%,*}; elif [ -n "$AM_TLS" ]; then am_ds=https://${AM_TLS%%,*}; fi
+if [ -n "$am_ds" ]; then  # Grafana data source for the first other Alertmanager (uid alertmanager-external next to the built-in one)
   ds=manifests/base/config/datasources.yaml uid=alertmanager
   [ "$PLATFORM" != openshift ] || { ds=manifests/overlays/openshift/datasources.yaml uid=alertmanager-external; }
-  awk -v uid="$uid" -v url="http://${AM_EXT%%,*}" '{ print } /# PARAM external Alertmanager/ {
+  awk -v uid="$uid" -v url="$am_ds" '{ print } /# PARAM external Alertmanager/ {
     printf "  - name: %s\n    uid: %s\n    type: alertmanager\n    access: proxy\n    url: %s\n    editable: false\n", uid, uid, url
     printf "    jsonData:\n      implementation: prometheus\n      handleGrafanaManagedAlerts: false\n" }' "$ds" >"$SITE/datasources.yaml"
 fi
@@ -302,7 +313,7 @@ loki=https://$loki_svc.openshift-logging.svc:8080/api/logs/v1
   echo "  - {name: prometheus-raw-config, namespace: $NS, behavior: replace, files: [prometheus.yml=prometheus-raw.yml]}"
   echo "  - {name: prometheus-agg-config, namespace: $NS, behavior: replace, files: [prometheus.yml=prometheus-agg.yml]}"
   echo "  - {name: ksm-crs, namespace: $NS, behavior: replace, files: [crs.yaml=ksm-crs.yaml]}"
-  [ -z "$AM_EXT" ] || echo "  - {name: grafana-provisioning, namespace: $NS, behavior: merge, files: [datasources.yaml]}"
+  [ -z "$am_ds" ] || echo "  - {name: grafana-provisioning, namespace: $NS, behavior: merge, files: [datasources.yaml]}"
   [ -z "$BACKUP" ] || echo "  - {name: agg-backup-params, namespace: $NS, behavior: merge, literals: [SNAPSHOT_CLASS=$vsc]}"
   echo "# The base applies STORAGE_CLASS before this overlay merges it: apply it again."
   echo "replacements:"

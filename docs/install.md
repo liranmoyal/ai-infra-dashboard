@@ -301,7 +301,7 @@ Helm: `helm uninstall aid -n ai-infra-monitoring` keeps the Prometheus volumes a
 | `--ingress-host HOST` | Kubernetes: Ingress for Grafana (TLS secret `grafana-ingress-tls`). | Printed `kubectl port-forward`. |
 | `--registry REG` | Rewrites image names to `REG`; digests stay. | Public names (or your ImageDigestMirrorSet). |
 | `--storage-class SC` | Storage class for both volumes. | Cluster default. |
-| `--alertmanager LIST` | Alertmanagers for Prometheus A and B, comma-separated. Default: on OpenShift the built-in one (`openshift`, [below](#openshift-built-in-alertmanager)), on Kubernetes none; `none` turns alerts off. Entries: `openshift`, `HOST` (port 9093), `HOST:PORT`, `NAMESPACE/SERVICE[:PORT]`, `http://HOST[:PORT]`. Grafana gets a data source for the first one that is not `openshift`. |
+| `--alertmanager LIST` | Alertmanagers for Prometheus A and B, comma-separated. Default: on OpenShift the built-in one (`openshift`, [below](#openshift-built-in-alertmanager)), on Kubernetes none; `none` turns alerts off. Entries: `openshift`, `HOST` (port 9093), `HOST:PORT`, `NAMESPACE/SERVICE[:PORT]`, `http://HOST[:PORT]`, `https://HOST[:PORT]` (port 443 by default, verified with the system CAs). Grafana gets a data source for the first one that is not `openshift`. |
 | `--with-profiling` | [DCGM profiling overlay](#dcgm-profiling-recommended). | Busy falls back to `degraded="true"`. |
 | `--with-backup` | [Backup overlay](#back-up-prometheus-b). | No snapshots of Prometheus B. |
 | `--dry-run` | Render only. | |
@@ -363,7 +363,7 @@ release namespace (`-n`). The chart also creates Secret `loki-token` (long-lived
 | `gpuOperatorNamespace` | `nvidia-gpu-operator` | Namespace of the dcgm-exporter (upstream: usually `gpu-operator`). |
 | `kueue.namespace` | `openshift-kueue-operator` | Kueue controller namespace; `kueue.enabled=false` drops its scrape job. |
 | `litellm.namespace` | `litellm` | LiteLLM gateway namespace. Key: Secret `litellm-metrics-token` ([operations.md](operations.md#litellm-gateway)). |
-| `alertmanager` | empty | Like `--alertmanager`. Empty = the built-in one on OpenShift, none on Kubernetes; `none` = off; else `openshift`, `HOST` (port 9093), `HOST:PORT`, `NAMESPACE/SERVICE[:PORT]` or `http://HOST[:PORT]`, comma-separated (escape the comma in `--set`). |
+| `alertmanager` | empty | Like `--alertmanager`. Empty = the built-in one on OpenShift, none on Kubernetes; `none` = off; else `openshift`, `HOST` (port 9093), `HOST:PORT`, `NAMESPACE/SERVICE[:PORT]` , `http://HOST[:PORT]` or `https://HOST[:PORT]` (port 443, system CAs), comma-separated (escape the comma in `--set`). |
 | `maas.gateway` | empty | MaaS gateway `namespace/name`; empty = found at install (`maas-default-gateway`, else a Gateway named `*maas*`). |
 | `releaseImages` | `true` | OpenShift: oauth-proxy and `oc` from the cluster's release image streams (as `install.sh`). |
 | `global.imageRegistry` | empty | Replaces the registry of every image ([Air-gapped](#air-gapped)). |

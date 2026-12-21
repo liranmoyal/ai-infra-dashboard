@@ -97,12 +97,12 @@
           tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
           httpHeaderValue1: Bearer ${GRAFANA_TOKEN}
       # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.
-{{- with include "aid.amTargets" $ | splitList ", " | first }}
+{{- with include "aid.amDsUrl" $ }}
       - name: alertmanager-external
         uid: alertmanager-external
         type: alertmanager
         access: proxy
-        url: http://{{ . }}
+        url: {{ . }}
         editable: false
         jsonData:
           implementation: prometheus
@@ -170,12 +170,12 @@
           httpHeaderValue1: ${LOKI_APP_TENANT}
           httpHeaderValue2: Bearer ${LOKI_TOKEN}
       # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.
-{{- with include "aid.amTargets" $ | splitList ", " | first }}
+{{- with include "aid.amDsUrl" $ }}
       - name: alertmanager
         uid: alertmanager
         type: alertmanager
         access: proxy
-        url: http://{{ . }}
+        url: {{ . }}
         editable: false
         jsonData:
           implementation: prometheus
@@ -335,6 +335,12 @@
         # (tests/check-manifests.sh fails if they differ).
         - static_configs:
             - targets: [{{ include "aid.amTargets" $ }}]
+{{- with include "aid.amTlsTargets" $ }}
+        # https Alertmanagers (--alertmanager https://...), verified with the system CAs.
+        - scheme: https
+          static_configs:
+            - targets: [{{ . }}]
+{{- end }}
 {{- if include "aid.amOpenShift" $ }}
         # OpenShift built-in Alertmanager: token and service CA from statefulset-patch.yaml.
         - scheme: https
@@ -370,6 +376,12 @@
         # Set the same block in prometheus-agg.yml (B sends FinalizedHourMissingInAgg); tests/check-manifests.sh compares them.
         - static_configs:
             - targets: [{{ include "aid.amTargets" $ }}]
+{{- with include "aid.amTlsTargets" $ }}
+        # https Alertmanagers (--alertmanager https://...), verified with the system CAs.
+        - scheme: https
+          static_configs:
+            - targets: [{{ . }}]
+{{- end }}
 {{- if include "aid.amOpenShift" $ }}
         # OpenShift built-in Alertmanager: token and service CA from statefulset-patch.yaml.
         - scheme: https

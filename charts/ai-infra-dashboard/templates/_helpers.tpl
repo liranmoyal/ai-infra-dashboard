@@ -13,7 +13,8 @@
 {{- range splitList "," $raw }}
 {{- $e := . }}
 {{- if or (eq $e "openshift") (regexMatch "^https?://" $e) (contains "/" $e) (and $e (ne $e "none")) }}
-{{- if regexMatch "^https?://" $e }}{{ $e = regexReplaceAll "^https?://([^/]+).*$" $e "${1}" }}
+{{- if regexMatch "^https://" $e }}{{ $e = regexReplaceAll "^https://([^/]+).*$" $e "${1}" }}{{- if not (contains ":" $e) }}{{ $e = printf "%s:443" $e }}{{ end }}{{ $e = printf "https://%s" $e }}
+{{- else if regexMatch "^http://" $e }}{{ $e = regexReplaceAll "^http://([^/]+).*$" $e "${1}" }}
 {{- else if contains "/" $e }}{{ $e = regexReplaceAll "^([^/]+)/([^/:]+)(:[0-9]+)?$" $e "${2}.${1}.svc${3}" }}{{ end }}
 {{- if and (ne $e "openshift") (not (contains ":" $e)) }}{{ $e = printf "%s:9093" $e }}{{ end }}
 {{- $out = append $out $e }}
@@ -24,7 +25,22 @@
 
 {{/* The HOST:PORT entries of aid.amList, ", "-separated (empty if none). */}}
 {{- define "aid.amTargets" -}}
-{{- without (splitList "," (include "aid.amList" .)) "openshift" "" | join ", " }}
+{{- $out := list }}{{- range splitList "," (include "aid.amList" .) }}
+{{- if and . (ne . "openshift") (not (hasPrefix "https://" .)) }}{{ $out = append $out . }}{{ end }}{{ end }}
+{{- join ", " $out }}
+{{- end }}
+
+{{/* The https://HOST:PORT entries of aid.amList without the scheme, ", "-separated (empty if none). */}}
+{{- define "aid.amTlsTargets" -}}
+{{- $out := list }}{{- range splitList "," (include "aid.amList" .) }}
+{{- if hasPrefix "https://" . }}{{ $out = append $out (trimPrefix "https://" .) }}{{ end }}{{ end }}
+{{- join ", " $out }}
+{{- end }}
+
+{{/* URL of the first other Alertmanager for Grafana: the first http one, else the first https one. */}}
+{{- define "aid.amDsUrl" -}}
+{{- with include "aid.amTargets" . | splitList ", " | first }}http://{{ . }}
+{{- else }}{{ with include "aid.amTlsTargets" . | splitList ", " | first }}https://{{ . }}{{ end }}{{ end }}
 {{- end }}
 
 {{/* "true" (else empty) when aid.amList has openshift, the built-in alertmanager-main, on OpenShift. */}}
