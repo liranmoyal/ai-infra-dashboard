@@ -10,4 +10,4 @@ addons:
   lifecycle: {enabled: true}
   bot:
     litellmUrl: http://litellm.litellm.svc:4000
-    chatModel: qwen25-15b-llmd
+    chatModel: qwen25-05b-instruct
