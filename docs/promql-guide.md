@@ -938,6 +938,30 @@ DCGM_FI_DEV_FB_USED_BYTES{job="dcgm-exporter"}
 
 Labels out: all DCGM labels. Pitfalls: vLLM reserves most GPU memory at start-up, so high values are normal on model servers.
 
+### `gpu:fb_free:bytes`
+
+Recording rule. How much GPU memory is still free on each GPU? (VRAM free column of the per-GPU tables)
+
+```promql
+DCGM_FI_DEV_FB_FREE_BYTES{job="dcgm-exporter"}
+```
+
+- A rename of `DCGM_FI_DEV_FB_FREE_BYTES` (GPU memory still free), for the VRAM free column.
+
+Labels out: all DCGM labels. Pitfalls: Free + used is a little below the capacity: the driver reserves some memory.
+
+### `gpu:fb_capacity:bytes`
+
+Recording rule. How much GPU memory does each GPU have in total? (VRAM used % column)
+
+```promql
+DCGM_FI_DEV_FB_CAPACITY_BYTES{job="dcgm-exporter"}
+```
+
+- A rename of `DCGM_FI_DEV_FB_CAPACITY_BYTES` (total GPU memory), for the VRAM used % column.
+
+Labels out: all DCGM labels. Pitfalls: Constant per GPU model; a change means the card was swapped.
+
 ### `gpu:assignment_info`
 
 Recording rule. For each GPU: which user, namespace, pod and model use it right now?

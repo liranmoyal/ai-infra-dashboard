@@ -135,7 +135,7 @@ PANEL_HELP = {
     "GPUs reserved": "GPUs held by running pods now; a shared GPU counts once.",
     "How hard the GPUs work": "Average share of time the GPUs are busy.",
     "Reserved but doing nothing": "Reserved GPUs sitting idle now, in whole GPUs; lower is better.",
-    "Who is using which GPU": "One row per GPU with its user and pod; click a name to drill in.",
+    "Who is using which GPU": "One row per GPU: where it sits in the server (index, PCI bus id), its user and pod, VRAM used and free; click a name to drill in.",
     "GPU models at a glance": "Per GPU model: count, reserved, busy, and reserved share now and in 30 days.",
     "Busy by GPU model": "Average busy share per GPU model over time.",
     "Will we run out of GPUs?": "Reserved share per GPU model; dashed line = 30-day trend guess.",
@@ -460,12 +460,12 @@ def limit_targets(by):
 
 
 def assignment_table(title, sel, desc, noValue):
-    """One row per GPU (or per pod on a shared GPU) from gpu:assignment_info, plus live busy and FB used."""
-    rename = {HOST: "Node", "modelName": "GPU model", "gpu": "GPU", "UUID": "UUID", "client": "User",
+    """One row per GPU (or per pod on a shared GPU) from gpu:assignment_info, plus live busy, VRAM used/free and where the card sits (index, PCI bus id, device)."""
+    rename = {HOST: "Node", "gpu": "GPU #", "pci_bus_id": "PCI slot (bus id)", "device": "Device", "modelName": "GPU model", "UUID": "UUID", "client": "User",
               "attribution_source": "Attribution", "namespace": "Namespace", "pod": "Pod",
               "workload_type": "Workload", "model": "Model", "served_model": "Served model (vLLM)",
               "model_source": "Model source",
-              "Value #B": "Busy", "Value #C": "FB used"}
+              "Value #B": "Busy", "Value #C": "VRAM used", "Value #D": "VRAM free", "Value #E": "VRAM used %"}
     links = {"User": "/d/gpu-clients/gpu-clients?${__url_time_range}&var-client=${__value.raw}",
              "Pod": "/d/serving-platform/serving-platform?${__url_time_range}"
                     "&var-serving_ns=${__data.fields.namespace}&var-vllm_pod=${__value.raw}",
@@ -473,9 +473,15 @@ def assignment_table(title, sel, desc, noValue):
     return table(title, [
         t(f"gpu:assignment_info{{{sel}}}", ref="A", instant=True, fmt="table"),
         t(f"max by (UUID) (gpu:busy:ratio{{{sel}}})", ref="B", instant=True, fmt="table"),
-        t(f"max by (UUID) (gpu:fb_used:bytes{{{sel}}})", ref="C", instant=True, fmt="table"),
+        # VRAM per GPU, kept to the GPUs in A (the gpu:fb_* series carry no client label)
+        t(f"max by (UUID, pci_bus_id, device) (gpu:fb_used:bytes) and on (UUID) gpu:assignment_info{{{sel}}}", ref="C", instant=True, fmt="table"),
+        t(f'max by (UUID) (gpu:fb_free:bytes) and on (UUID) gpu:assignment_info{{{sel}}}',
+          ref="D", instant=True, fmt="table"),
+        t(f'max by (UUID) (gpu:fb_used:bytes / gpu:fb_capacity:bytes) and on (UUID) gpu:assignment_info{{{sel}}}',
+          ref="E", instant=True, fmt="table"),
     ], rename, desc=desc, noValue=noValue, cell_noValue="-", widths={"UUID": 330, "pod": 280, "model_source": 260},
-        overrides=[unit_override("Busy", "percentunit"), unit_override("FB used", "bytes")]
+        overrides=[unit_override("Busy", "percentunit"), unit_override("VRAM used", "bytes"),
+                   unit_override("VRAM free", "bytes"), unit_override("VRAM used %", "percentunit")]
         + [link_override(col, url) for col, url in links.items()])
 
 

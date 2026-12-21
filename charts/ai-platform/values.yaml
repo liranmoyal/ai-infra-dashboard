@@ -37,7 +37,8 @@ ai-infra-dashboard:
   releaseImages: true
   backup: {enabled: false, snapshotClass: ""}
 
-# Add-ons (charts/ai-platform-addons). Production: only the /llm bot, in the existing Mattermost's namespace.
+# Add-ons (charts/ai-platform-addons). Production: only the /llm bot, in namespace llm-budget-bot unless
+# addons.bot.namespace.name says otherwise (its Secret must be there first: namespace.create=false for an existing one).
 addons:
   enabled: true
   litellm: {enabled: false}

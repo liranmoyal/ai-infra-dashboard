@@ -110,6 +110,10 @@ tests:
     input_series:
       - series: 'DCGM_FI_DEV_FB_USED_BYTES{job="dcgm-exporter", UUID="GPU-0", hostname="n1"}'
         values: '1024x10'
+      - series: 'DCGM_FI_DEV_FB_FREE_BYTES{job="dcgm-exporter", UUID="GPU-0", hostname="n1"}'
+        values: '3072x10'
+      - series: 'DCGM_FI_DEV_FB_CAPACITY_BYTES{job="dcgm-exporter", UUID="GPU-0", hostname="n1"}'
+        values: '4096x10'
       - series: 'kube_pod_status_ready{job="kube-state-metrics", condition="true", namespace="op", pod="ready"}'
         values: '1x10'
       - series: 'kube_pod_status_ready{job="kube-state-metrics", condition="true", namespace="op", pod="starting"}'
@@ -124,6 +128,11 @@ tests:
         exp_samples:
           - labels: 'gpu:fb_used:bytes{job="dcgm-exporter", UUID="GPU-0", hostname="n1"}'
             value: 1024
+      - expr: gpu:fb_free:bytes / gpu:fb_capacity:bytes
+        eval_time: 5m
+        exp_samples:
+          - labels: '{job="dcgm-exporter", UUID="GPU-0", hostname="n1"}'
+            value: 0.75
       - expr: pod:status_ready:bool
         eval_time: 5m
         exp_samples:

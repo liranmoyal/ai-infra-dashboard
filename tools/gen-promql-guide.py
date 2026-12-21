@@ -406,6 +406,13 @@ EXPLAIN = {
                "recorded names."],
         labels="all DCGM labels",
         pitfalls="vLLM reserves most GPU memory at start-up, so high values are normal on model servers."),
+    "gpu:fb_free:bytes": dict(
+        steps=["A rename of `DCGM_FI_DEV_FB_FREE_BYTES` (GPU memory still free), for the VRAM free column."],
+        labels="all DCGM labels",
+        pitfalls="Free + used is a little below the capacity: the driver reserves some memory."),
+    "gpu:fb_capacity:bytes": dict(
+        steps=["A rename of `DCGM_FI_DEV_FB_CAPACITY_BYTES` (total GPU memory), for the VRAM used % column."],
+        labels="all DCGM labels", pitfalls="Constant per GPU model; a change means the card was swapped."),
     "gpu:assignment_info": dict(
         steps=["`group by (UUID, gpu, modelName, hostname, namespace, pod, client, workload_type) (gpu:allocated:share)`: "
                "one row per held GPU, value 1.",

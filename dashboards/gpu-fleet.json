@@ -479,7 +479,7 @@
     {
       "type": "table",
       "title": "Who is using which GPU",
-      "description": "One row per GPU with its user and pod; click a name to drill in.",
+      "description": "One row per GPU: where it sits in the server (index, PCI bus id), its user and pod, VRAM used and free; click a name to drill in.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus-raw"
@@ -515,7 +515,31 @@
             "type": "prometheus",
             "uid": "prometheus-raw"
           },
-          "expr": "max by (UUID) (gpu:fb_used:bytes{UUID=~\"$gpu\",hostname=~\"$node\",modelName=~\"$model\"})",
+          "expr": "  max by (UUID, pci_bus_id, device) (gpu:fb_used:bytes)\nand on (UUID)\n  gpu:assignment_info{UUID=~\"$gpu\",hostname=~\"$node\",modelName=~\"$model\"}",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "  max by (UUID) (gpu:fb_free:bytes)\nand on (UUID)\n  gpu:assignment_info{UUID=~\"$gpu\",hostname=~\"$node\",modelName=~\"$model\"}",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "E",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "  max by (UUID) (gpu:fb_used:bytes / gpu:fb_capacity:bytes)\nand on (UUID)\n  gpu:assignment_info{UUID=~\"$gpu\",hostname=~\"$node\",modelName=~\"$model\"}",
           "legendFormat": "__auto",
           "range": false,
           "instant": true,
@@ -562,12 +586,44 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "FB used"
+              "options": "VRAM used"
             },
             "properties": [
               {
                 "id": "unit",
                 "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VRAM free"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "bytes"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "VRAM used %"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
               },
               {
                 "id": "decimals",
@@ -687,8 +743,10 @@
             "include": {
               "names": [
                 "hostname",
-                "modelName",
                 "gpu",
+                "pci_bus_id",
+                "device",
+                "modelName",
                 "UUID",
                 "client",
                 "attribution_source",
@@ -699,7 +757,9 @@
                 "served_model",
                 "model_source",
                 "Value #B",
-                "Value #C"
+                "Value #C",
+                "Value #D",
+                "Value #E"
               ]
             }
           }
@@ -710,8 +770,10 @@
             "excludeByName": {},
             "renameByName": {
               "hostname": "Node",
+              "gpu": "GPU #",
+              "pci_bus_id": "PCI slot (bus id)",
+              "device": "Device",
               "modelName": "GPU model",
-              "gpu": "GPU",
               "UUID": "UUID",
               "client": "User",
               "attribution_source": "Attribution",
@@ -722,23 +784,29 @@
               "served_model": "Served model (vLLM)",
               "model_source": "Model source",
               "Value #B": "Busy",
-              "Value #C": "FB used"
+              "Value #C": "VRAM used",
+              "Value #D": "VRAM free",
+              "Value #E": "VRAM used %"
             },
             "indexByName": {
               "hostname": 0,
-              "modelName": 1,
-              "gpu": 2,
-              "UUID": 3,
-              "client": 4,
-              "attribution_source": 5,
-              "namespace": 6,
-              "pod": 7,
-              "workload_type": 8,
-              "model": 9,
-              "served_model": 10,
-              "model_source": 11,
-              "Value #B": 12,
-              "Value #C": 13
+              "gpu": 1,
+              "pci_bus_id": 2,
+              "device": 3,
+              "modelName": 4,
+              "UUID": 5,
+              "client": 6,
+              "attribution_source": 7,
+              "namespace": 8,
+              "pod": 9,
+              "workload_type": 10,
+              "model": 11,
+              "served_model": 12,
+              "model_source": 13,
+              "Value #B": 14,
+              "Value #C": 15,
+              "Value #D": 16,
+              "Value #E": 17
             }
           }
         }

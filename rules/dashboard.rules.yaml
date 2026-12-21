@@ -6,6 +6,7 @@
 # attribution.rules.yaml because client:gpu_quota_hours_v1:1h reads them.)
 # Raw inputs read here (names from the sandbox, 2026-12-14):
 #   DCGM_FI_DEV_FB_USED_BYTES                                  -> gpu:fb_used:bytes
+#   DCGM_FI_DEV_FB_FREE_BYTES, DCGM_FI_DEV_FB_CAPACITY_BYTES   -> gpu:fb_free:bytes, gpu:fb_capacity:bytes
 #   kube_pod_labels{label_serving_kserve_io_inferenceservice,
 #                   label_app_kubernetes_io_part_of, label_app_kubernetes_io_name,
 #                   label_notebook_name}, vllm:num_requests_running{model_name},
@@ -23,6 +24,16 @@ groups:
       - record: gpu:fb_used:bytes
         expr: |
           DCGM_FI_DEV_FB_USED_BYTES{job="dcgm-exporter"}
+
+      # How much GPU memory is still free on each GPU? (VRAM free column of the per-GPU tables)
+      - record: gpu:fb_free:bytes
+        expr: |
+          DCGM_FI_DEV_FB_FREE_BYTES{job="dcgm-exporter"}
+
+      # How much GPU memory does each GPU have in total? (VRAM used % column)
+      - record: gpu:fb_capacity:bytes
+        expr: |
+          DCGM_FI_DEV_FB_CAPACITY_BYTES{job="dcgm-exporter"}
 
       # For each GPU: which user, namespace, pod and model use it right now?
       # Who holds each GPU, value 1. Client and workload_type come from
