@@ -117,7 +117,7 @@ check test "$rc" -eq 0
 check grep -q "'bad registry!' does not match" "$tmp/err"
 check grep -q "Mattermost: namespace chat" "$tmp/err"
 check grep -q "built-in Alertmanager: openshift-monitoring/alertmanager-main" "$tmp/err"
-check test "$(stat -f %Lp "$tmp/repo/site.env" 2>/dev/null || stat -c %a "$tmp/repo/site.env")" = 600
+check test "$(stat -c %a "$tmp/repo/site.env" 2>/dev/null || stat -f %Lp "$tmp/repo/site.env")" = 600  # GNU first: GNU stat -f means filesystem
 for kv in REGISTRY=reg.example:5000/m STORAGE_CLASS=fast-sc ALERTMANAGER=openshift,am.example:9093 BACKUP=y PROFILING=n \
   BOT=y BOT_NAMESPACE=chat BOT_LITELLM_URL=http://litellm.litellm-gw.svc:4000 BOT_SECRET=llm-budget-bot REMOTE_WRITE_SECRET=rw-token; do
   check grep -qx "$kv" "$tmp/repo/site.env"
@@ -131,6 +131,7 @@ check grep -q 'imageRegistry: "reg.example:5000/m"' "$tmp/repo/values-site.yaml"
 check grep -q 'existingSecret: llm-budget-bot' "$tmp/repo/values-site.yaml"
 check grep -q 'secrets: \[rw-token\]' "$tmp/repo/values-site.yaml"
 check grep -q 'backup: {enabled: true, snapshotClass: example-vsc}' "$tmp/repo/values-site.yaml"
+helm dependency build charts/ai-platform >/dev/null
 helm template aid charts/ai-platform -n ai-infra-monitoring -f "$tmp/repo/values-site.yaml" --set ai-infra-dashboard.releaseImages=false >"$tmp/umbrella.yaml"
 check grep -q 'lt.example/api/v1/write' "$tmp/umbrella.yaml"
 check grep -q 'mountPath: /etc/prometheus/remote-write/rw-token' "$tmp/umbrella.yaml"
@@ -181,21 +182,24 @@ cp tools/images.sh "$tmp/imgrepo/tools/"
 d=sha256:$(printf x | shasum -a 256 | cut -d' ' -f1)
 echo "quay.io/org/app:1.0@$d" >"$tmp/imgrepo/images.txt"
 ln -s "$(command -v bash)" "$tmp/img-tools/bash"
+# system tools without skopeo (CI runners ship it in /usr/bin)
+mkdir -p "$tmp/nosk"
+for f in /usr/bin/* /bin/*; do n=${f##*/}; [ "$n" = skopeo ] || [ -e "$tmp/nosk/$n" ] || ln -s "$f" "$tmp/nosk/$n"; done
 printf '#!/bin/sh\necho "$*" >>%s/oc.log\ncase "$*" in "image info"*) echo "  \\"listDigest\\": \\"%s\\"," ;; esac\n' "$tmp" "$d" >"$tmp/img-tools/oc"
 chmod +x "$tmp/img-tools/oc"
-PATH="$tmp/img-tools:/usr/bin:/bin" bash "$tmp/imgrepo/tools/images.sh" save "$tmp/images" >/dev/null 2>&1; rc=$?
+PATH="$tmp/img-tools:$tmp/nosk" bash "$tmp/imgrepo/tools/images.sh" save "$tmp/images" >/dev/null 2>&1; rc=$?
 check test "$rc" -eq 0
 check grep -q "image mirror --keep-manifest-list=true --filter-by-os=.\* --dir $tmp/images quay.io/org/app@$d file://org/app:1.0" "$tmp/oc.log"
 mkdir -p "$tmp/images/v2"
-PATH="$tmp/img-tools:/usr/bin:/bin" TLS_VERIFY=false bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>&1; rc=$?
+PATH="$tmp/img-tools:$tmp/nosk" TLS_VERIFY=false bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>&1; rc=$?
 check test "$rc" -eq 0
 check grep -q -- "--insecure=true --from-dir $tmp/images file://org/app:1.0 mirror.local:5000/org/app:1.0" "$tmp/oc.log"
 sed -i.bak "s/$d/sha256:0000/" "$tmp/img-tools/oc"
-PATH="$tmp/img-tools:/usr/bin:/bin" bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>"$tmp/err"; rc=$?
+PATH="$tmp/img-tools:$tmp/nosk" bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>"$tmp/err"; rc=$?
 check test "$rc" -ne 0
 check grep -q "wanted $d" "$tmp/err"
 rm -f "$tmp/img-tools/oc"
-PATH="$tmp/img-tools:/usr/bin:/bin" bash "$tmp/imgrepo/tools/images.sh" save "$tmp/images2" >/dev/null 2>"$tmp/err"; rc=$?
+PATH="$tmp/img-tools:$tmp/nosk" bash "$tmp/imgrepo/tools/images.sh" save "$tmp/images2" >/dev/null 2>"$tmp/err"; rc=$?
 check test "$rc" -ne 0
 check grep -q "install skopeo" "$tmp/err"
 
