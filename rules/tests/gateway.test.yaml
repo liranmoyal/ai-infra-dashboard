@@ -192,3 +192,44 @@ tests:
         exp_samples:
           - labels: 'gateway_key_isvc:gpus:share{namespace="ns", isvc="isvc-a", api_key_alias="k1", team_alias="t1"}'
             value: 1.5
+
+  - name: test_request_path_llmd
+    interval: 1m
+    input_series:
+      - series: 'vllm:num_requests_running{job="llm-d", namespace="lns", pod="m-kserve-5d4b9-x7k2p"}'
+        values: '1x20'
+      - series: 'vllm:num_requests_running{job="llm-d", namespace="lns", pod="m-kserve-5d4b9-q9w8e"}'
+        values: '1x20'
+      - series: 'vllm:request_success_total{job="llm-d", namespace="lns", pod="m-kserve-5d4b9-x7k2p", finished_reason="stop"}'
+        values: '0+120x20'
+      - series: 'vllm:request_success_total{job="llm-d", namespace="lns", pod="m-kserve-5d4b9-q9w8e", finished_reason="stop"}'
+        values: '0+120x20'
+      - series: 'namespace:client:info{namespace="lns", client="llmd-team", attribution_source="label"}'
+        values: '1x20'
+      - series: 'gpu:allocated:share{namespace="lns", pod="m-kserve-5d4b9-x7k2p", UUID="g1"}'
+        values: '1x20'
+      - series: 'gpu:allocated:share{namespace="lns", pod="m-kserve-5d4b9-q9w8e", UUID="g2"}'
+        values: '1x20'
+      # Through the inference gateway; the second path names no model server, so it is left out.
+      - series: 'litellm_deployment_success_responses_total{api_base="https://inference-gateway.apps.example.com/lns/m/v1/chat/completions", api_key_alias="k1", team_alias="t1", hashed_api_key="h1"}'
+        values: '0+60x20'
+      - series: 'litellm_deployment_success_responses_total{api_base="https://proxy.example.com/openai/deployments/v1", api_key_alias="k2", team_alias="t1", hashed_api_key="h2"}'
+        values: '0+60x20'
+    promql_expr_test:
+      - expr: pod:isvc:info
+        eval_time: 10m
+        exp_samples:
+          - labels: 'pod:isvc:info{namespace="lns", pod="m-kserve-5d4b9-x7k2p", isvc="m", client="llmd-team"}'
+            value: 1
+          - labels: 'pod:isvc:info{namespace="lns", pod="m-kserve-5d4b9-q9w8e", isvc="m", client="llmd-team"}'
+            value: 1
+      - expr: isvc:requests:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'isvc:requests:rate5m{namespace="lns", isvc="m", client="llmd-team"}'
+            value: 4
+      - expr: gateway_key_isvc:gpus:share
+        eval_time: 10m
+        exp_samples:
+          - labels: 'gateway_key_isvc:gpus:share{namespace="lns", isvc="m", api_key_alias="k1", team_alias="t1"}'
+            value: 0.5

@@ -14,6 +14,7 @@ Self-test, no network: python3 llm-budget-bot.py --self-test
 """
 import datetime
 import hmac
+import io
 import json
 import os
 import sys
@@ -45,7 +46,11 @@ def chat(question, data):
                                  headers={"Authorization": "Bearer " + os.environ["CHAT_KEY"],
                                           "Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=60) as r:
-        return json.load(r)["choices"][0]["message"]["content"].strip()
+        text = json.load(r)["choices"][0]["message"]["content"].strip()
+    # Small models drift into Chinese on Hebrew questions; such an answer is worse than none.
+    if any("\u3040" <= c <= "\u9fff" for c in text):
+        raise ValueError("answer drifted into another script")
+    return text
 
 
 def money(x):
@@ -74,7 +79,7 @@ def report(user, days, get=litellm_get, today=None):
     if u.get("max_budget") is not None:
         lines.append(f"Your budget: {money(u['max_budget'])}, left **{left(u['max_budget'], u.get('spend'))}**.")
     lines += ["", "| Key | Team | Spent (all time) | Budget | Left |", "|---|---|---|---|---|"]
-    teams = {}
+    teams, notes = {}, []
     for k in sorted(keys, key=lambda k: -(k.get("spend") or 0)):
         budget = k.get("max_budget")
         state = " (blocked)" if k.get("blocked") else ""
@@ -83,11 +88,19 @@ def report(user, days, get=litellm_get, today=None):
                      f"{left(budget, k.get('spend'))} |")
         if k.get("team_id"):
             teams[k["team_id"]] = k.get("team_alias")
+        if budget is not None and (k.get("spend") or 0) >= budget:
+            reset = f" until the budget resets at {k['budget_reset_at']}" if k.get("budget_reset_at") else ""
+            notes.append(f"Key {k.get('key_alias')} has used its whole budget: LiteLLM refuses its requests "
+                         f"(HTTP 422, budget exceeded){reset}.")
     for team_id, alias in teams.items():
         t = get("/team/info", team_id=team_id).get("team_info") or {}
         lines.append(f"\nTeam **{alias or team_id}**: spent {money(t.get('spend') or 0)} of "
                      f"{'no limit' if t.get('max_budget') is None else money(t['max_budget'])}, "
                      f"left **{left(t.get('max_budget'), t.get('spend'))}**.")
+        if t.get("max_budget") is not None and (t.get("spend") or 0) >= t["max_budget"]:
+            notes.append(f"Team {alias} has used its whole budget: all its keys are refused (HTTP 422).")
+    if notes:
+        lines += [""] + [f"**{n}**" for n in notes]
     return "\n".join(lines)
 
 
@@ -133,6 +146,14 @@ class Handler(BaseHTTPRequestHandler):
         sys.stderr.write(f"{self.address_string()} {args[0].split(' ')[0] if args else ''} {args[1] if len(args) > 1 else ''}\n")
 
 
+class _Reply(io.BytesIO):  # stands in for an HTTP response in the self-test
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        return False
+
+
 def self_test():
     os.environ["MM_SLASH_TOKEN"] = "t1"
     data = {
@@ -155,6 +176,10 @@ def self_test():
     assert "left **$1.0000**" in text, text  # team: 5 - 4
     assert calls[1][1]["start_date"] == datetime.date.today() - datetime.timedelta(days=6), calls
     assert "No LiteLLM keys" in report("x", 30, lambda p, **q: {"keys": []})
+    data["/user/info"]["keys"][0].update(spend=1.0, budget_reset_at="2026-12-21T10:00:00Z")
+    text = report("alice", 30, fake)
+    assert "Key a has used its whole budget" in text and "resets at 2026-12-21T10:00:00Z" in text, text
+    assert "Key b" not in text.split("####")[1].split("\n\n**")[-1]  # no budget, never "used up"
     def down(path, **q):
         raise urllib.error.URLError("refused")
     assert "did not answer" in answer({"token": "t1", "user_name": "a"}, down)[1]
@@ -168,6 +193,16 @@ def self_test():
         raise urllib.error.URLError("model down")
     assert answer({"token": "t1", "user_name": "alice", "text": "hi"}, fake, broken)[1].startswith("The model did not")
     assert "1,234 tokens" in answer({"token": "t1", "user_name": "alice", "text": "30"}, fake, broken)[1]
+    real_urlopen = urllib.request.urlopen
+    for reply, usable in (("נשאר לך $1.", True), ("הבקשות שלך נדחות因为LiteLLM", False)):
+        body = json.dumps({"choices": [{"message": {"content": reply}}]}).encode()
+        urllib.request.urlopen = lambda *a, **k: _Reply(body)
+        try:
+            chat("q", "d")
+            assert usable, reply
+        except ValueError:
+            assert not usable, reply
+    urllib.request.urlopen = real_urlopen
     os.environ["MM_SLASH_TOKEN"] = ""
     assert answer({"token": ""}, fake)[0] == 401  # no token configured: refuse everything
     print("llm-budget-bot self-test ok")

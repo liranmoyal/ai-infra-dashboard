@@ -1160,7 +1160,7 @@
       ],
       "fieldConfig": {
         "defaults": {
-          "noValue": "No KServe vLLM model servers (pods named <name>-predictor-...)",
+          "noValue": "No KServe or llm-d vLLM model servers (pods named <name>-predictor-... or <name>-kserve-...)",
           "custom": {
             "align": "auto",
             "minWidth": 80

@@ -26,6 +26,9 @@ spec:
         - name: sim
           image: registry.access.redhat.com/ubi9/python-312
           command: [python3, -u, /app/sim.py]
+          env:
+            # Spread LiteLLM traffic over the models: the KServe 0.5B twice as often as the llm-d 1.5B.
+            - {name: MODELS, value: "qwen25-05b-instruct,qwen25-05b-instruct,qwen25-15b-llmd"}
           resources:
             requests: {cpu: 20m, memory: 64Mi}
             limits: {memory: 256Mi}

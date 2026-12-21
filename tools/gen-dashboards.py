@@ -981,7 +981,7 @@ def serving_platform():
                    unit_override("Waiting", "short"), unit_override("Memory, fullest pod", "percentunit"),
                    unit_override("First word p95", "s"), unit_override("GPUs", "short"),
                    unit_override("GPUs busy", "percentunit")],
-        noValue="No KServe vLLM model servers (pods named <name>-predictor-...)")
+        noValue="No KServe or llm-d vLLM model servers (pods named <name>-predictor-... or <name>-kserve-...)")
     servers["options"]["sortBy"] = [{"displayName": "Requests/s", "desc": True}]
     L.add(servers, 24, 7)
     keys_by_model = table("Who drives each model", [

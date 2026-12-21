@@ -1,9 +1,9 @@
-# Small llm-d on OpenShift AI 3.5.6 and 3.6.0-ea.2: two vLLM replicas (so the EPP has a choice to route),
+# Small llm-d (Qwen2.5-1.5B-Instruct, tool calling on) on OpenShift AI 3.5.6 and 3.6.0-ea.2: two vLLM replicas (so the EPP has a choice to route),
 # no prefill/decode split, with the llm-d scheduler (EPP) behind the openshift-ai-inference Gateway.
 # The rest (vLLM command, probes, TLS, the InferencePool, EPP, HTTPRoute) comes from the
 # v<version>-kserve-config-llm-* LLMInferenceServiceConfigs.
 # No DataScienceCluster change was needed (kserve Managed, llmisvc-controller-manager running).
-# Gateway prerequisites seen on the sandbox, both temporary there and reverted afterwards:
+# Gateway prerequisites on the sandbox (both in place there now):
 # - Gateway openshift-ingress/openshift-ai-inference only admits routes from listed namespaces
 #   (allowedRoutes kubernetes.io/metadata.name In [...]): add aid-llmd, or the route stays NotAllowedByListeners.
 # - Its listener TLS secret openshift-ingress/default-gateway-tls did not exist, so the listener was not
@@ -11,23 +11,23 @@
 apiVersion: serving.kserve.io/v1alpha2
 kind: LLMInferenceService
 metadata:
-  name: qwen25-05b-llmd
+  name: qwen25-15b-llmd
   namespace: aid-llmd
   annotations:
     # Red Hat Connectivity Link (Authorino AuthPolicy) is not installed on the sandbox.
     security.opendatahub.io/enable-auth: "false"
 spec:
   model:
-    uri: hf://Qwen/Qwen2.5-0.5B-Instruct
+    uri: hf://Qwen/Qwen2.5-1.5B-Instruct
     # Served name, so it is the model_name label in the vLLM and EPP metrics.
-    name: Qwen/Qwen2.5-0.5B-Instruct
+    name: Qwen/Qwen2.5-1.5B-Instruct
   replicas: 2
   router:
     gateway: {}
     route: {}
     scheduler: {}
   template:
-    # Sandbox: keep llm-d on its own 4xL4 node (label set on the MachineSet). Drop on a real cluster.
+    # Sandbox: keep llm-d on its own nodes (label set on examples/multi-gpu-node/llmd-machineset.yaml). Drop on a real cluster.
     nodeSelector:
       aid/llmd: "true"
     containers:
@@ -37,6 +37,9 @@ spec:
         args:
           - --max-model-len=4096
           - --gpu-memory-utilization=0.85
+          # LiteLLM sends tool_choice auto; vLLM refuses it without these.
+          - --enable-auto-tool-choice
+          - --tool-call-parser=hermes
         resources:
           requests:
             cpu: "1"

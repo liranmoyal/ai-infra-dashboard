@@ -174,8 +174,9 @@ LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)).
 - The budget alert needs keys or teams with a `max_budget`.
 - Alerts and panels are per LiteLLM key. A LiteLLM team is not the `client` label and nothing joins them. Name teams after clients.
 - Request path (row "Request path: who, model, GPU"): LiteLLM's `api_base` names the KServe service
-  (`http://<isvc>[-predictor].<namespace>.svc...`), and KServe names its pods `<isvc>-predictor-...`. That joins each key
-  to a model server, its GPUs and the namespace's `client`. A backend on another URL (a Route, MaaS, llm-d) is not joined.
+  (`http://<isvc>[-predictor].<namespace>.svc...`) or the llm-d inference gateway path (`https://<gateway>/<namespace>/<isvc>/v1`),
+  and the pods are named `<isvc>-predictor-...` (KServe) or `<isvc>-kserve-<hash>-<hash>` (llm-d). That joins each key
+  to a model server, its GPUs and the namespace's `client`. A backend on another URL (a Route, MaaS) is not joined.
   GPUs held per key = its share of the server's answered requests times the server's GPUs (requests, not tokens).
 
 ## Sandbox playground

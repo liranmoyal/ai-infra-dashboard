@@ -26,6 +26,17 @@ data:
         model_info:  # a made-up price (per token) so spend and budgets move; a local model has none
           input_cost_per_token: 0.000001
           output_cost_per_token: 0.000002
+      # llm-d (examples/llm-d): through the openshift-ai-inference Gateway, so the llm-d scheduler picks the replica.
+      # URL = status.url of the LLMInferenceService + /v1. The sandbox gateway cert is self-signed: ssl_verify off for
+      # this model only; on a real cluster trust its CA instead.
+      - model_name: qwen25-15b-llmd
+        litellm_params:
+          model: hosted_vllm/Qwen/Qwen2.5-1.5B-Instruct
+          api_base: https://inference-gateway.apps.ocp.22w5c.sandbox5154.opentlc.com/aid-llmd/qwen25-15b-llmd/v1
+          ssl_verify: false
+        model_info:
+          input_cost_per_token: 0.000002
+          output_cost_per_token: 0.000004
     litellm_settings:
       callbacks: ["prometheus"]
       prometheus_initialize_budget_metrics: true

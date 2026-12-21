@@ -10,7 +10,9 @@ import json, os, random, sys, threading, time, urllib.error, urllib.request
 LITELLM = os.environ.get("LITELLM_URL", "http://litellm.litellm.svc:4000") + "/v1/chat/completions"
 VLLM = os.environ.get("VLLM_URL", "http://qwen25-05b-instruct-predictor.aid-demo.svc.cluster.local:8080/v1/chat/completions")
 MATTERMOST = os.environ.get("MATTERMOST_URL", "http://mattermost.mattermost.svc:8065")
-MODEL = os.environ.get("MODEL", "qwen25-05b-instruct")
+MODEL = os.environ.get("MODEL", "qwen25-05b-instruct")  # direct vLLM calls and the default through LiteLLM
+# Through LiteLLM each request picks one of these; comma-separated, a model repeated twice is picked twice as often.
+MODELS = os.environ.get("MODELS", MODEL).split(",")
 KEYS_FILE, MM_FILE = "/etc/sim/keys/keys.json", "/etc/sim/mm/users.json"
 
 # (who, key alias or None for direct vLLM, pattern)
@@ -67,7 +69,7 @@ def http(url, body, headers, timeout=90):
 
 
 def chat(who, alias, key, pattern, rng):
-    body = {"model": MODEL, "messages": [{"role": "user", "content": rng.choice(PROMPTS)}],
+    body = {"model": MODEL if key is None else rng.choice(MODELS), "messages": [{"role": "user", "content": rng.choice(PROMPTS)}],
             "max_tokens": 400 if pattern == "batch" else rng.choice([30, 60, 120, 200])}
     if pattern == "agent" or rng.random() < 0.05:
         body["messages"] = [{"role": "user", "content": f"What is the weather in {rng.choice(['Paris', 'Tel Aviv', 'Oslo'])}?"}]
