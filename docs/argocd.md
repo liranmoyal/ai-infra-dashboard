@@ -76,7 +76,7 @@ Argo CD renders charts with `helm template`. Helm `lookup` returns nothing, so s
 
 | Value | Why | Find it with |
 | --- | --- | --- |
-| `releaseImages: false` and `images.oauthProxy`, `images.cli` | `lookup` of the `openshift/` image streams is empty. Without them the pinned `registry.redhat.io` images are used (mirror them). | `oc get istag -n openshift oauth-proxy:v4.4 cli:latest -o jsonpath='{..dockerImageReference}'` |
+| `releaseImages: false` and `images.oauthProxy`, `images.cli` | `lookup` of the `openshift/` image streams is empty. Without them the pinned `registry.redhat.io` images are used: save them without `SKIP_REDHAT=1` (after `skopeo login registry.redhat.io`) and load them with `tools/images.sh`. `global.imageRegistry` also rewrites `images.*`. | `oc get istag -n openshift oauth-proxy:v4.4 cli:latest -o jsonpath='{..dockerImageReference}'` |
 | `maas.gateway` | MaaS Gateway auto-detection uses `lookup`. Default: `openshift-ingress/maas-default-gateway`. | `oc get gateway -A` |
 | `grafana.adminSecret` (Kubernetes) | A generated password changes on every render. | Your Secret name |
 | `gpuOperatorNamespace`, `kueue.*`, `loki.*`, `storageClass`, `alertmanager` | `install.sh` detects them; Helm does not. | [Helm values](install.md#openshift-with-helm) |

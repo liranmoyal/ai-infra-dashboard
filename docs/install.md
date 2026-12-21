@@ -389,9 +389,11 @@ helm install aip charts/ai-platform -n ai-infra-monitoring \
   --set ai-infra-dashboard.litellm.namespace=<litellm-ns> --set addons.bot.litellmUrl=http://litellm.<litellm-ns>.svc:4000
 ```
 
-- Before: Secret `llm-budget-bot` (keys `litellm-key`, `slash-token`, `chat-key`) in `llm-budget-bot`, and Secret
-  `litellm-metrics-token` (key `token`) in the release namespace. A LiteLLM in another cluster cannot be scraped
-  this way: point `addons.bot.litellmUrl` at it and scrape it from that cluster.
+- Before: Secret `llm-budget-bot` (keys `litellm-key`, `slash-token`, `chat-key`) in the bot namespace
+  (`addons.bot.namespace.name`, default `llm-budget-bot`; an existing one: `addons.bot.namespace.create=false`).
+  The chart creates the release namespace, so no `--create-namespace`, and Secret `litellm-metrics-token` (key `token`)
+  goes into it after the install (optional: the LiteLLM panels stay empty until then). A LiteLLM in another cluster
+  cannot be scraped this way: point `addons.bot.litellmUrl` at it and scrape it from that cluster.
 - Argo CD (and `helm template`): set `ai-infra-dashboard.releaseImages=false` and `ai-infra-dashboard.maas.gateway`
   (no cluster lookups there), and create the Secrets above outside Git.
 - Values: `global.platform`, `global.imageRegistry`, `global.imagePullSecrets` once; then `ai-infra-dashboard.*`

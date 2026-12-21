@@ -194,6 +194,11 @@ mkdir -p "$tmp/images/v2"
 PATH="$tmp/img-tools:$tmp/nosk" TLS_VERIFY=false bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>&1; rc=$?
 check test "$rc" -eq 0
 check grep -q -- "--insecure=true --from-dir $tmp/images file://org/app:1.0 mirror.local:5000/org/app:1.0" "$tmp/oc.log"
+# saved with SKIP_REDHAT=1: the Red Hat image is not on disk and load skips it instead of failing
+echo "registry.redhat.io/openshift4/rh:1@$d" >>"$tmp/imgrepo/images.txt"
+PATH="$tmp/img-tools:$tmp/nosk" TLS_VERIFY=false bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>"$tmp/err"; rc=$?
+check test "$rc" -eq 0
+check grep -q "skipped registry.redhat.io/openshift4/rh:1" "$tmp/err"
 sed -i.bak "s/$d/sha256:0000/" "$tmp/img-tools/oc"
 PATH="$tmp/img-tools:$tmp/nosk" bash "$tmp/imgrepo/tools/images.sh" load "$tmp/images" mirror.local:5000 >/dev/null 2>"$tmp/err"; rc=$?
 check test "$rc" -ne 0
