@@ -1444,7 +1444,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "GPUs kept busy"
+              "options": "GPUs held for it"
             },
             "properties": [
               {
@@ -1464,7 +1464,7 @@
         "cellHeight": "sm",
         "sortBy": [
           {
-            "displayName": "GPUs kept busy",
+            "displayName": "GPUs held for it",
             "desc": true
           }
         ]
@@ -1501,7 +1501,7 @@
               "namespace": "Namespace",
               "Value #A": "Requests/s",
               "Value #B": "Share of the server",
-              "Value #C": "GPUs kept busy"
+              "Value #C": "GPUs held for it"
             },
             "indexByName": {
               "api_key_alias": 0,
@@ -1601,8 +1601,8 @@
     },
     {
       "type": "timeseries",
-      "title": "GPUs kept busy per key",
-      "description": "GPUs each LiteLLM key keeps busy: its share of a model server's requests times that server's GPUs.",
+      "title": "GPUs held per key",
+      "description": "Model-server GPUs held on behalf of each LiteLLM key: its share of the server's requests times the server's GPUs. Held, not busy.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus-raw"

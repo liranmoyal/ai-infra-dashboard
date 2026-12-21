@@ -194,7 +194,7 @@ PANEL_HELP = {
     "Model servers: load and GPUs": "Each KServe model server: owning team, traffic, share through LiteLLM, queue, memory, first-word wait, GPUs.",
     "Who drives each model": "Each LiteLLM key per model server: requests, its share of that server, and the GPUs it keeps busy.",
     "LiteLLM vs direct traffic": "Requests per model server: all, and through LiteLLM; the gap is callers that skip the gateway.",
-    "GPUs kept busy per key": "GPUs each LiteLLM key keeps busy: its share of a model server's requests times that server's GPUs.",
+    "GPUs held per key": "Model-server GPUs held on behalf of each LiteLLM key: its share of the server's requests times the server's GPUs. Held, not busy.",
     "Model servers behind the router": "Model servers the llm-d router can use; 0 means nothing can serve.",
     "Router traffic and rejections": "Requests per second through the llm-d router, and its rejections.",
     "Router delay": "Request time through the llm-d router: p50, p95, p99.",
@@ -990,17 +990,17 @@ def serving_platform():
           f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}} > 0)", ref="B", instant=True, fmt="table"),
         t(f"gateway_key_isvc:gpus:share{{{ns}}}", ref="C", instant=True, fmt="table")],
         {"api_key_alias": "Key", "team_alias": "LiteLLM team", "isvc": "Model server", "namespace": "Namespace",
-         "Value #A": "Requests/s", "Value #B": "Share of the server", "Value #C": "GPUs kept busy"},
+         "Value #A": "Requests/s", "Value #B": "Share of the server", "Value #C": "GPUs held for it"},
         overrides=[unit_override("Requests/s", "reqps"), unit_override("Share of the server", "percentunit"),
-                   unit_override("GPUs kept busy", "short")],
+                   unit_override("GPUs held for it", "short")],
         noValue="No LiteLLM traffic to KServe model servers in the last 5 minutes")
-    keys_by_model["options"]["sortBy"] = [{"displayName": "GPUs kept busy", "desc": True}]
+    keys_by_model["options"]["sortBy"] = [{"displayName": "GPUs held for it", "desc": True}]
     L.add(keys_by_model, 24, 7)
     L.add(ts("LiteLLM vs direct traffic", [
         t(f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}})", "{{isvc}} all", "A"),
         t(f"sum by (namespace, isvc) (gateway_key_isvc:requests:rate5m{{{ns}}})", "{{isvc}} via LiteLLM", "B")],
         unit="reqps", noValue=no_vllm), 12, 8)
-    L.add(ts("GPUs kept busy per key", [
+    L.add(ts("GPUs held per key", [
         t(f"sum by (api_key_alias) (gateway_key_isvc:gpus:share{{{ns}}})", "{{api_key_alias}}")],
         unit="short", decimals=2, noValue="No LiteLLM traffic to KServe model servers"), 12, 8)
 
