@@ -369,6 +369,11 @@ min=$(date +%M)
 if [ "$((10#$min))" -ge 55 ] || [ "$((10#$min))" -lt 5 ]; then
   log "note: it is close to hh:00; a re-apply that changes the rules restarts prometheus-raw-0 and can lose this hour's finalized numbers"
 fi
+# Before 2026-12: loki-token was an Opaque 1-year token; its type is immutable, so replace it with the SA token Secret.
+if [ -z "$DRY" ] && [ "$("$C" -n "$NS" get secret loki-token --ignore-not-found -o jsonpath='{.type}')" = Opaque ]; then
+  log "replacing the old 1-year Secret loki-token with a non-expiring service account token"
+  "$C" -n "$NS" delete secret loki-token >&2; loki_new=1
+fi
 render "$SITE" | "$C" apply --server-side --force-conflicts -f - >&2
 
 if [ -n "$PROFILING" ]; then
@@ -383,12 +388,7 @@ if [ "$PLATFORM" = kubernetes ] && [ -z "$("$C" -n "$NS" get secret grafana-admi
     "$C" -n "$NS" create secret generic grafana-admin --from-file=password=/dev/stdin >&2
 fi
 
-if [ -n "$loki_svc" ] && [ -z "$("$C" -n "$NS" get secret loki-token --ignore-not-found -o name)" ]; then
-  log "creating Secret loki-token (loki-reader token, 1 year: renew it before it expires) and restarting Grafana"
-  "$K" -n "$NS" create token loki-reader --duration=8760h |
-    "$C" -n "$NS" create secret generic loki-token --from-file=token=/dev/stdin >&2
-  "$C" -n "$NS" rollout restart deploy/grafana >&2
-fi
+[ -z "${loki_new:-}" ] || "$C" -n "$NS" rollout restart deploy/grafana >&2  # pick up the new Loki token
 
 if [ -n "$BOT" ]; then
   log "bot: charts/ai-platform-addons into namespace $BOT_NS (Secret $BOT_SECRET, LiteLLM $BOT_URL)"

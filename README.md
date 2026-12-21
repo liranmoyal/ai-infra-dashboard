@@ -17,7 +17,7 @@ air-gapped ready. Cluster-wide monitoring is left alone.
 - **GPU clients**: GPU-hours per client (allocated, busy, idle) kept 180 days, and the teams wasting the most.
 - **Serving and platform**: vLLM and llm-d latency, queue, errors, MaaS, OpenShift AI component health, Loki logs.
 - **Alerts with runbooks**: idle GPUs, failing hardware (Xid, ECC, PCIe, heat), capacity, Kueue quota, SLO burn.
-- **Built for** L40, RTX 6000 and B300 with the NVIDIA GPU Operator, vLLM (KServe), llm-d, Kueue.
+- **Any NVIDIA GPU** the NVIDIA GPU Operator exposes: GPU models and server names come from its DCGM metrics, so every GPU node and card shows up on its own, nothing is listed by hand. Also reads vLLM (KServe), llm-d and Kueue. Field notes for L40, RTX 6000 and B300 in [operations](docs/operations.md).
 
 ## Deploy
 

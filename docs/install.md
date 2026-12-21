@@ -469,14 +469,12 @@ Alert thresholds: [operations.md](operations.md#thresholds-to-tune).
 ### Loki token
 
 Secret `loki-token` holds the token of service account `loki-reader` (ClusterRole
-`ai-infra-monitoring-loki-reader`, `manifests/base/loki-reader.yaml`). `install.sh` creates it. By hand
-(`kubectl create token` caps the duration at the API server maximum, so renew before it expires):
+`ai-infra-monitoring-loki-reader`, `manifests/base/loki-reader.yaml`). It is a service account token Secret in the
+manifests and the chart, so Kubernetes fills it in and it does not expire. A `loki-token` from an older `install.sh`
+(Opaque, 1 year) is replaced on the next run; the type cannot change in place, so Helm or Argo CD fail on it until then:
 
 ```bash
-oc -n ai-infra-monitoring delete secret loki-token --ignore-not-found
-kubectl -n ai-infra-monitoring create token loki-reader --duration=8760h \
-  | oc -n ai-infra-monitoring create secret generic loki-token --from-file=token=/dev/stdin
-oc -n ai-infra-monitoring rollout restart deploy/grafana
+oc -n ai-infra-monitoring delete secret loki-token   # then re-run install.sh, or sync Argo CD / helm upgrade
 ```
 
 Check against the gateway route (`oc -n openshift-logging get route logging-loki`). Both tenants must give HTTP 200:

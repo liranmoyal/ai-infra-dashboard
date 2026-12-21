@@ -2,7 +2,7 @@
 # Check charts/ai-infra-dashboard against the kustomize manifests it is generated from (tools/gen-chart.py):
 #  1. helm lint for both platforms, with and without backup;
 #  2. helm template with the default values = the kustomize render of the same overlays (minus the Namespace,
-#     plus the chart's own Secrets loki-token and grafana-admin; ConfigMap hash suffixes ignored), so the chart cannot
+#     plus the chart's own Secret grafana-admin; ConfigMap hash suffixes ignored), so the chart cannot
 #     drift from manifests/, rules/ or dashboards/;
 #  3. global.imageRegistry rewrites every image, and images.txt / the oc-mirror example list exactly the images used;
 #  4. non-default values (no Kueue job, an Alertmanager) still give valid Prometheus configs (tests/check-manifests.sh).
@@ -35,7 +35,7 @@ for line in sys.stdin:
     if kind == "ConfigMap":  # chart-only annotation on hashed ConfigMaps (tools/gen-chart.py)
         o["metadata"].get("annotations", {}).pop("helm.sh/resource-policy", None)
         if not o["metadata"].get("annotations", 1): del o["metadata"]["annotations"]
-    if not o or kind == "Namespace" or kind == "Secret" and name in ("loki-token", "grafana-admin"):
+    if not o or kind == "Namespace" or kind == "Secret" and name == "grafana-admin":
         continue  # Namespace: helm --create-namespace; the two Secrets: chart only (install.sh creates them)
     objs.append(json.dumps(o, indent=1, sort_keys=True))
 if len(objs) < 30:

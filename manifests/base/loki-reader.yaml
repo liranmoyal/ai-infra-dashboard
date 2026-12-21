@@ -1,4 +1,4 @@
-# Service account whose token Grafana sends to the LokiStack gateway. The token itself goes in Secret loki-token (docs/install.md, "Loki token").
+# Service account whose token Grafana sends to the LokiStack gateway, from Secret loki-token below (filled in by Kubernetes).
 # Logging 6.6 ships no cluster-logging-*-view roles, so this ClusterRole grants what the gateway checks:
 # get on loki.grafana.com/<tenant>, resourceName logs. Cluster-wide, so the application tenant is not namespace-limited.
 # The gateway also lists the caller's projects to scope application-tenant queries: without list on
@@ -8,6 +8,17 @@ kind: ServiceAccount
 metadata:
   name: loki-reader
   namespace: ai-infra-monitoring
+---
+# Long-lived token of loki-reader, filled in by Kubernetes (Grafana's LOKI_TOKEN). Same object as the Helm chart's,
+# so install.sh, Helm and Argo CD can take over from each other.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: loki-token
+  namespace: ai-infra-monitoring
+  annotations:
+    kubernetes.io/service-account.name: loki-reader
+type: kubernetes.io/service-account-token
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
