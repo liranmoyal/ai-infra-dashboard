@@ -1,0 +1,108 @@
+# Add-ons around ai-infra-dashboard. Defaults = production on a closed network that already runs LiteLLM and
+# Mattermost: only the /llm budget bot. values-sandbox.yaml turns on LiteLLM, Mattermost and the simulators too.
+# docs/addons.md: install, Argo CD, secrets, runtime steps (keys, slash command, users).
+
+global:
+  # openshift (Route, restricted SCC picks the UID) or kubernetes (Ingress, podSecurityContext below).
+  platform: openshift
+  # Registry host[/path] that replaces the registry of every image, tags and digests kept (e.g. mirror.local:5000).
+  imageRegistry: ""
+  # Pull secrets for every pod ([{name: ...}]); also read from top-level imagePullSecrets.
+  imagePullSecrets: []
+
+imagePullSecrets: []
+# Storage class of every volume; empty = the cluster default. Volume claims are immutable after install.
+storageClass: ""
+
+# platform kubernetes: Ingress for the UIs. Give each Ingress a host (two hostless Ingresses on "/" clash).
+ingress:
+  className: ""
+  tlsSecret: ""
+
+# Pinned by digest: keep the digest so a mirrored install runs exactly the tested image (images.txt lists them).
+images:
+  python: {repository: registry.access.redhat.com/ubi9/python-312, tag: latest, digest: "sha256:2555bda33c1cc13eeaa909bb4433909dd28d4ea6b9011775ac93a1c4784c0c4c"}
+  litellm: {repository: ghcr.io/berriai/litellm, tag: v1.114.2, digest: "sha256:bbd6a42197374609fba9da8ca2e4a48d96cae2c60662d94ecd4627fe3481bec3"}
+  postgres: {repository: registry.redhat.io/rhel9/postgresql-16, tag: latest, digest: "sha256:3a347e55347ee31237675769c6dc2c4fd0a5b9c9272146055378eb5a7c37b75b"}
+  mattermost: {repository: docker.io/mattermost/mattermost-team-edition, tag: "12.1.2", digest: "sha256:961aefad948b32bf09954db0bfffcc853cf79034118ca2f5cfe2efeddaff9274"}
+
+# platform kubernetes only (OpenShift's restricted SCC assigns the UID): users of the images, fsGroup for volumes.
+podSecurityContext:
+  python: {runAsUser: 1001, runAsGroup: 0}
+  litellm: {runAsUser: 1000, runAsGroup: 0}
+  postgres: {runAsUser: 26, runAsGroup: 26, fsGroup: 26}
+  mattermost: {runAsUser: 2000, runAsGroup: 2000, fsGroup: 2000}
+
+# /llm slash command for Mattermost: a user's LiteLLM tokens, spend and budget left; a free-text question is
+# answered by chatModel from the user's data. The Mattermost username must be the LiteLLM user ID.
+bot:
+  enabled: true
+  # create: the chart makes the Namespace (kept on uninstall); false when Argo CD or an admin makes it.
+  namespace: {name: llm-budget-bot, create: true}
+  # LiteLLM base URL, e.g. https://litellm.internal. Empty = http://litellm.<litellm.namespace.name>.svc:4000.
+  litellmUrl: ""
+  # Secret you create first (never generated): litellm-key = a LiteLLM proxy_admin_viewer key, slash-token = the
+  # slash command's token (comma-separated for several), optional chat-key = a LiteLLM key for questions.
+  existingSecret: llm-budget-bot
+  chatModel: ""     # LiteLLM model for free-text questions; empty = the table only
+  # Internal CA for an https LiteLLM: a ConfigMap in the bot namespace holding the whole trust bundle (it replaces
+  # the system one). On OpenShift a ConfigMap labelled config.openshift.io/inject-trusted-cabundle=true is filled
+  # with the cluster's trusted CAs.
+  caBundle: {configMap: "", key: ca-bundle.crt}
+  # Route/Ingress to the bot when Mattermost runs elsewhere and cannot reach the Service. An in-cluster slash command
+  # URL must be listed in Mattermost's AllowedUntrustedInternalConnections.
+  expose: {enabled: false, host: ""}
+  resources:
+    requests: {cpu: 10m, memory: 32Mi}
+    limits: {memory: 128Mi}
+
+litellm:
+  enabled: false
+  namespace: {name: litellm, create: true}
+  # Secret with keys master-key and db-password. Empty: the chart generates one on first install and keeps it on
+  # upgrade (helm lookup). Argo CD and helm template cannot look up: set this and create the Secret first.
+  existingSecret: ""
+  host: ""          # Route/Ingress host; empty = generated (OpenShift) or any (Ingress)
+  storage: 1Gi
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 2Gi}
+  # LiteLLM model_list. A made-up price per token makes spend and budgets move (a local model has none).
+  models:
+    - model_name: qwen25-05b-instruct
+      litellm_params:
+        model: hosted_vllm/qwen25-05b-instruct
+        api_base: http://qwen25-05b-instruct-predictor.aid-demo.svc.cluster.local:8080/v1
+      model_info: {input_cost_per_token: 0.000001, output_cost_per_token: 0.000002}
+
+mattermost:
+  enabled: false
+  namespace: {name: mattermost, create: true}
+  existingSecret: ""  # Secret with key db-password; same rules as litellm.existingSecret
+  host: ""
+  siteUrl: ""         # https://<host>; empty = https://<host> when host is set, else unset
+  storage: 1Gi        # each: Postgres and Mattermost files
+  resources:
+    requests: {cpu: 100m, memory: 512Mi}
+    limits: {memory: 2Gi}
+
+# Sandbox only: LiteLLM traffic and Mattermost chat by made-up people (Secrets litellm-sim-keys and
+# mattermost-sim-users in its namespace, made by hand).
+llmSim:
+  enabled: false
+  namespace: {name: llm-sim, create: true}
+  models: "qwen25-05b-instruct"   # comma-separated; repeat a model to pick it more often
+  vllmUrl: http://qwen25-05b-instruct-predictor.aid-demo.svc.cluster.local:8080/v1/chat/completions
+  directModel: qwen25-05b-instruct
+
+# Sandbox only: two teams (namespaces team-nlp and team-search, people alice, carol, bob, dave) with Kueue queues
+# in one cohort. Needs Kueue and a ResourceFlavor for GPUs.
+teams:
+  enabled: false
+  createNamespaces: true   # team-nlp and team-search
+  gpuFlavor: nvidia-l4
+
+# Sandbox only: Kueue jobs and notebooks that come and go in the teams' namespaces (needs teams).
+lifecycle:
+  enabled: false
+  namespace: {name: lifecycle-sim, create: true}

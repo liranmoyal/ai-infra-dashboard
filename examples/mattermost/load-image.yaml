@@ -1,0 +1,51 @@
+# Load a Mattermost image you got as a tar (e.g. mattermost-enterprise-edition) into the OpenShift internal registry,
+# without anyone's login token: a skopeo pod pushes with its own ServiceAccount (system:image-pusher here only).
+#   oc apply -f examples/mattermost/load-image.yaml
+#   oc -n mattermost wait --for=condition=Ready pod/image-loader
+#   oc -n mattermost cp <file>.tar image-loader:/data/image.tar
+#   oc -n mattermost exec image-loader -- sh -c 'skopeo copy --dest-cert-dir=/tmp/ca \
+#     --dest-creds="sa:$(cat /var/run/secrets/kubernetes.io/serviceaccount/token)" \
+#     docker-archive:/data/image.tar docker://image-registry.openshift-image-registry.svc:5000/mattermost/mattermost-enterprise:11.1'
+#   oc -n mattermost get istag mattermost-enterprise:11.1 -o jsonpath='{.image.metadata.name}'   # digest for mattermost.yaml
+#   oc -n mattermost delete pod image-loader
+apiVersion: image.openshift.io/v1
+kind: ImageStream
+metadata:
+  name: mattermost-enterprise
+  namespace: mattermost
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: image-loader
+  namespace: mattermost
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: image-loader-pusher
+  namespace: mattermost
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: system:image-pusher}
+subjects: [{kind: ServiceAccount, name: image-loader, namespace: mattermost}]
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: image-loader
+  namespace: mattermost
+spec:
+  serviceAccountName: image-loader
+  restartPolicy: Never
+  containers:
+    - name: skopeo
+      image: registry.redhat.io/rhel9/skopeo:latest
+      # The registry's cert is signed by the service CA; skopeo wants it as a *.crt in a directory.
+      command: [sh, -c, "mkdir -p /tmp/ca && cp /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt /tmp/ca/ && exec sleep 3600"]
+      env: [{name: HOME, value: /tmp}]
+      resources:
+        requests: {cpu: 100m, memory: 256Mi}
+        limits: {memory: 1Gi}
+      volumeMounts: [{name: data, mountPath: /data}]
+  volumes:
+    - name: data
+      emptyDir: {sizeLimit: 3Gi}

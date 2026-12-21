@@ -1,0 +1,9 @@
+dependencies:
+- name: ai-infra-dashboard
+  repository: file://../ai-infra-dashboard
+  version: 0.0.0
+- name: ai-platform-addons
+  repository: file://../ai-platform-addons
+  version: 0.0.0
+digest: sha256:768befcc8528e921063f52d0c0be940894a18986e8c1a4b539641c79de6475dd
+generated: "2026-12-21T13:07:28.500788+02:00"

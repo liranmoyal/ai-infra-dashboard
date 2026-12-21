@@ -49,3 +49,33 @@ datasources:
       tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
       httpHeaderValue1: ${LOKI_APP_TENANT}
       httpHeaderValue2: Bearer ${LOKI_TOKEN}
+  # OpenShift only (tests/check-manifests.sh skips from here to the PARAM line): platform metrics through Thanos
+  # Querier (cluster-monitoring-view) and the built-in Alertmanager (monitoring-alertmanager-view), grafana token.
+  - name: openshift-monitoring
+    uid: openshift-monitoring
+    type: prometheus
+    access: proxy
+    url: https://thanos-querier.openshift-monitoring.svc:9091
+    editable: false
+    jsonData:
+      timeInterval: 30s
+      tlsAuthWithCACert: true
+      httpHeaderName1: Authorization
+    secureJsonData:
+      tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
+      httpHeaderValue1: Bearer ${GRAFANA_TOKEN}
+  - name: alertmanager
+    uid: alertmanager
+    type: alertmanager
+    access: proxy
+    url: https://alertmanager-main.openshift-monitoring.svc:9094
+    editable: false
+    jsonData:
+      implementation: prometheus
+      handleGrafanaManagedAlerts: false
+      tlsAuthWithCACert: true
+      httpHeaderName1: Authorization
+    secureJsonData:
+      tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
+      httpHeaderValue1: Bearer ${GRAFANA_TOKEN}
+  # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.

@@ -1,0 +1,80 @@
+{{- with .Values.bot }}{{- if .enabled }}
+{{- $ns := .namespace.name }}
+{{- /* Not a fail: Argo CD and the umbrella chart render the defaults. NOTES.txt warns instead. */}}
+{{- $url := .litellmUrl | default (printf "http://litellm.%s.svc:4000" $.Values.litellm.namespace.name) }}
+{{- /* An OpenShift AI project label, so the bot shows in the OpenShift AI dashboard. */}}
+{{ include "addons.namespace" (list $ .namespace (dict "opendatahub.io/dashboard" "true")) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-budget-bot
+  namespace: {{ $ns }}
+data:
+  llm-budget-bot.py: {{ $.Files.Get "files/llm-budget-bot.py" | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-budget-bot
+  namespace: {{ $ns }}
+  labels: {app: llm-budget-bot}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-budget-bot}
+  template:
+    metadata:
+      labels: {app: llm-budget-bot}
+      annotations:
+        checksum/code: {{ $.Files.Get "files/llm-budget-bot.py" | sha256sum }}
+    spec:
+      {{- include "addons.podSpec" (list $ "python") | nindent 6 }}
+      containers:
+        - name: bot
+          image: {{ include "addons.image" (list $ $.Values.images.python) }}
+          command: [python3, /app/llm-budget-bot.py]
+          env:
+            - {name: LITELLM_URL, value: {{ $url | quote }}}
+            - name: LITELLM_KEY
+              valueFrom: {secretKeyRef: {name: {{ .existingSecret }}, key: litellm-key}}
+            - name: MM_SLASH_TOKEN
+              valueFrom: {secretKeyRef: {name: {{ .existingSecret }}, key: slash-token}}
+            {{- with .chatModel }}
+            - {name: CHAT_MODEL, value: {{ . | quote }}}
+            - name: CHAT_KEY
+              valueFrom: {secretKeyRef: {name: {{ $.Values.bot.existingSecret }}, key: chat-key, optional: true}}
+            {{- end }}
+            {{- if .caBundle.configMap }}
+            - {name: SSL_CERT_FILE, value: "/etc/bot-ca/{{ .caBundle.key }}"}
+            {{- end }}
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+          resources: {{ toYaml .resources | nindent 12 }}
+          {{- include "addons.containerSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - {name: app, mountPath: /app}
+            {{- if .caBundle.configMap }}
+            - {name: ca, mountPath: /etc/bot-ca, readOnly: true}
+            {{- end }}
+      volumes:
+        - name: app
+          configMap: {name: llm-budget-bot}
+        {{- with .caBundle.configMap }}
+        - name: ca
+          configMap: {name: {{ . }}}
+        {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-budget-bot
+  namespace: {{ $ns }}
+spec:
+  selector: {app: llm-budget-bot}
+  ports: [{port: 8080, targetPort: 8080, name: http}]
+{{- if .expose.enabled }}
+---
+{{ include "addons.expose" (list $ $ns "llm-budget-bot" 8080 .expose.host) }}
+{{- end }}
+{{- end }}{{- end }}

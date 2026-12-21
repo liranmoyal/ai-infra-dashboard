@@ -33,7 +33,7 @@ spec:
             - name: MM_SLASH_TOKEN
               valueFrom: {secretKeyRef: {name: llm-budget-bot, key: slash-token}}
             # Questions go to this model, served on OpenShift AI, through LiteLLM with the bot's own key.
-            - {name: CHAT_MODEL, value: qwen25-15b-llmd}
+            - {name: CHAT_MODEL, value: qwen25-7b-llmd}
             - name: CHAT_KEY
               valueFrom: {secretKeyRef: {name: llm-budget-bot, key: chat-key, optional: true}}
           ports: [{containerPort: 8080, name: http}]

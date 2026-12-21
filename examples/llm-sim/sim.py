@@ -5,7 +5,7 @@ Keys come from /etc/sim/keys/keys.json ({"sim-alice-chat": "sk-..."}); Mattermos
 /etc/sim/mm/users.json. Logs one line of counts per minute and never logs a key or password.
   python3 sim.py --self-test   offline check of the schedules
 """
-import json, os, random, sys, threading, time, urllib.error, urllib.request
+import json, math, os, random, sys, threading, time, urllib.error, urllib.request
 
 LITELLM = os.environ.get("LITELLM_URL", "http://litellm.litellm.svc:4000") + "/v1/chat/completions"
 VLLM = os.environ.get("VLLM_URL", "http://qwen25-05b-instruct-predictor.aid-demo.svc.cluster.local:8080/v1/chat/completions")
@@ -28,6 +28,15 @@ TOOLS = [{"type": "function", "function": {"name": "get_weather", "description":
           "parameters": {"type": "object", "properties": {"city": {"type": "string"}}, "required": ["city"]}}}]
 CHAT = ["Anyone else seeing slow answers from qwen?", "Deploying the search app again", "Is the notebook cluster busy?",
         "Batch finished, thanks!", "How much budget does our team have left?", "Good morning all"]
+
+
+LOAD = float(os.environ.get("LOAD", "1"))  # multiplies every steady rate
+DAY = float(os.environ.get("DAY_SECONDS", "1800"))  # one compressed day: night 0.25x, midday 2x
+
+
+def load(t):
+    """Traffic multiplier at t seconds: a smooth day-night wave between 0.25 and 2, times LOAD."""
+    return LOAD * (0.25 + 1.75 * (0.5 - 0.5 * math.cos(2 * math.pi * t / DAY)))
 
 
 def plan(pattern, t, rng):
@@ -85,7 +94,10 @@ def persona(who, alias, pattern, keys, seed):
         print(f"no key {alias} in {KEYS_FILE}, skipping", flush=True)
         return
     while True:
-        wait, n = plan(pattern, time.monotonic() - start, rng)
+        t = time.monotonic() - start
+        wait, n = plan(pattern, t, rng)
+        if pattern in ("steady", "steady-fast", "agent"):
+            wait /= load(t)
         if pattern == "batch":
             time.sleep(wait)
             for _ in range(n):
@@ -146,6 +158,7 @@ def self_test():
     w, n = plan("batch", 0, rng)
     assert 240 <= w <= 360 and n == 10
     assert all(plan(p, 0, rng)[0] > 0 for _, _, p in PERSONAS)
+    assert abs(load(0) - 0.25 * LOAD) < 1e-9 and abs(load(DAY / 2) - 2 * LOAD) < 1e-9 and load(DAY) < load(DAY / 4)
     print("self-test ok")
 
 

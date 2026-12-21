@@ -1,0 +1,12 @@
+{{- /* alertmanager lists openshift: same as manifests/overlays/openshift-alertmanager/rolebinding.yaml. */}}
+{{- if include "aid.amOpenShift" . }}
+---
+# Lets the prometheus ServiceAccount post alerts to alertmanager-main (its kube-rbac-proxy checks alertmanagers/api).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ .Release.Namespace }}-prometheus-alertmanager-edit
+  namespace: openshift-monitoring
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: monitoring-alertmanager-edit}
+subjects: [{kind: ServiceAccount, name: prometheus, namespace: {{ .Release.Namespace }}}]
+{{- end }}

@@ -1,0 +1,5 @@
+# One Argo CD Application for everything: the umbrella chart charts/ai-platform (dashboard + add-ons, namespaces,
+# service accounts, SCC, remote write). Pick an overlay under ../overlays; don't apply this alone.
+# One Application per chart instead: use ../base-split in the overlay.
+resources:
+  - app-platform.yaml

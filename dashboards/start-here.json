@@ -1200,6 +1200,14 @@
       },
       "transformations": [
         {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true
+            }
+          }
+        },
+        {
           "id": "merge",
           "options": {}
         },

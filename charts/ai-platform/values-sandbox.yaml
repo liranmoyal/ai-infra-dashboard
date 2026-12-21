@@ -1,0 +1,13 @@
+# Sandbox: everything, LiteLLM and Mattermost included, plus the simulators.
+#   helm install aid charts/ai-platform -n ai-infra-monitoring -f charts/ai-platform/values-sandbox.yaml
+ai-infra-dashboard:
+  alertmanager: alertmanager:9093
+addons:
+  litellm: {enabled: true}
+  mattermost: {enabled: true}
+  llmSim: {enabled: true}
+  teams: {enabled: true}
+  lifecycle: {enabled: true}
+  bot:
+    litellmUrl: http://litellm.litellm.svc:4000
+    chatModel: qwen25-15b-llmd

@@ -10,7 +10,8 @@ spec:
   accessModes: [ReadWriteOnce]
   resources:
     requests:
-      storage: 10Gi
+      # 10Gi filled up in under a week of a busy sandbox (Loki then answers 500); retention in lokistack.yaml.
+      storage: 30Gi
 ---
 apiVersion: apps/v1
 kind: Deployment

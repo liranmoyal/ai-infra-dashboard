@@ -1,0 +1,79 @@
+# Switch the Mattermost of mattermost.yaml to Enterprise Edition from a tar (load-image.yaml puts it in the internal
+# registry). Enterprise gets its own database and files here: a Mattermost database cannot go back to an older
+# version (12.1 Team -> 11.1 Enterprise), so the old Postgres is scaled to 0 and its PVC kept for a rollback.
+# Same version or newer than the running one: skip this file and only change the image.
+#   oc apply -f examples/mattermost/mattermost-enterprise.yaml
+#   oc -n mattermost scale deploy/postgres --replicas=0
+#   D=$(oc -n mattermost get istag mattermost-enterprise:11.1 -o jsonpath='{.image.metadata.name}')
+#   oc -n mattermost set image deploy/mattermost mattermost=image-registry.openshift-image-registry.svc:5000/mattermost/mattermost-enterprise@$D
+#   oc -n mattermost set env deploy/mattermost 'MM_SQLSETTINGS_DATASOURCE=postgres://mattermost:$(DB_PASSWORD)@postgres-ee:5432/mattermost?sslmode=disable&connect_timeout=10'
+#   oc -n mattermost set volume deploy/mattermost --add --overwrite --name=data -t pvc --claim-name=mattermost-ee-data
+# Then the team, users, /llm and alerts webhook again (docs/addons.md, "Mattermost"), and the license:
+#   oc -n mattermost create secret generic mattermost-license --from-file=license=<file>.mattermost-license
+#   oc -n mattermost extract secret/mattermost-license --keys=license --to=- \
+#     | oc -n mattermost exec -i deploy/mattermost -- mmctl --local license upload /dev/stdin   # image has no shell
+# The license is stored in the database: after a database rebuild, upload it again from Secret mattermost-license.
+# Rollback: set the image back, DATASOURCE back to @postgres:5432, volume data back to mattermost-data, scale postgres to 1.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-ee
+  namespace: mattermost
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: postgres-ee
+  namespace: mattermost
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: postgres-ee}
+  template:
+    metadata:
+      labels: {app: postgres-ee}
+    spec:
+      containers:
+        - name: postgres
+          image: registry.redhat.io/rhel9/postgresql-16:latest@sha256:3a347e55347ee31237675769c6dc2c4fd0a5b9c9272146055378eb5a7c37b75b
+          env:
+            - {name: POSTGRESQL_USER, value: mattermost}
+            - {name: POSTGRESQL_DATABASE, value: mattermost}
+            - name: POSTGRESQL_PASSWORD
+              valueFrom: {secretKeyRef: {name: mattermost, key: db-password}}
+          ports: [{containerPort: 5432}]
+          readinessProbe:
+            exec: {command: [/usr/libexec/check-container]}
+          resources:
+            requests: {cpu: 50m, memory: 128Mi}
+            limits: {memory: 512Mi}
+          volumeMounts: [{name: data, mountPath: /var/lib/pgsql/data}]
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: postgres-ee}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres-ee
+  namespace: mattermost
+spec:
+  selector: {app: postgres-ee}
+  ports: [{port: 5432}]
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: mattermost-ee-data
+  namespace: mattermost
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests:
+      storage: 1Gi

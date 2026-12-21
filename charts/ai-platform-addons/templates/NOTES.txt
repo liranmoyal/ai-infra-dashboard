@@ -1,0 +1,14 @@
+ai-platform-addons {{ .Chart.Version }} on {{ include "addons.platform" . }}.
+{{- if .Values.litellm.enabled }}
+LiteLLM: namespace {{ .Values.litellm.namespace.name }}, UI at /ui (user admin, password = master-key of Secret {{ .Values.litellm.existingSecret | default "litellm" }}).
+{{- end }}
+{{- if .Values.bot.enabled }}
+{{- if not (or .Values.bot.litellmUrl .Values.litellm.enabled) }}
+WARNING: bot.litellmUrl is empty, the bot calls http://litellm.{{ .Values.litellm.namespace.name }}.svc:4000. Set it to your LiteLLM.
+{{- end }}
+Budget bot: http://llm-budget-bot.{{ .Values.bot.namespace.name }}.svc:8080/ is the slash command URL (Secret {{ .Values.bot.existingSecret }} first).
+{{- end }}
+{{- if .Values.mattermost.enabled }}
+Mattermost: namespace {{ .Values.mattermost.namespace.name }}. Create the admin, team and /llm command with mmctl: docs/addons.md.
+{{- end }}
+Secrets are never printed. Runtime steps (LiteLLM metrics key, bot Secret, users): docs/addons.md.

@@ -1,0 +1,5 @@
+# OpenShift GitOps: Applications in openshift-gitops, plus the rights its application controller lacks.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - rbac.yaml

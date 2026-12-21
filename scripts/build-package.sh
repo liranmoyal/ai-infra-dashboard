@@ -18,7 +18,8 @@ mkdir "$stage/$name"
 
 # Sandbox-only developer scripts stay out (they target the sandbox cluster; the README does not use them).
 git archive --format=tar HEAD -- install.sh manifests dashboards rules tools README.md LICENSE docs/promql-guide.md docs/runbooks.md \
-  docs/install.md docs/operations.md docs/limitations.md docs/architecture.md \
+  docs/install.md docs/operations.md docs/limitations.md docs/architecture.md docs/addons.md docs/argocd.md \
+  charts/ai-platform-addons deploy/argocd \
   ':(exclude)tools/sandbox.sh' ':(exclude)tools/operators.sh' ':(exclude)tools/capture-dcgm.sh' |
   tar -x -C "$stage/$name"
 
@@ -44,3 +45,14 @@ helm package "$stage/charts/ai-infra-dashboard" --version "$chart_version" --app
 chart=ai-infra-dashboard-$chart_version.tgz
 if command -v sha256sum >/dev/null 2>&1; then sha256sum "$chart"; else shasum -a 256 "$chart"; fi >"$chart.sha256"
 echo "$chart: Helm chart, $(du -h "$chart" | cut -f1); checksum in $chart.sha256"
+
+# Bot add-on and the umbrella (stack + add-ons from one values file); file:// dependencies, so this works offline.
+git archive --format=tar HEAD -- charts/ai-platform charts/ai-platform-addons | tar -x -C "$stage"
+helm dependency build "$stage/charts/ai-platform" >/dev/null
+for c in ai-platform-addons ai-platform; do
+  rm -f "$c"-[0-9]*.tgz "$c"-[0-9]*.tgz.sha256
+  helm package "$stage/charts/$c" --version "$chart_version" --app-version "$version" >/dev/null
+  pkg=$c-$chart_version.tgz
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$pkg"; else shasum -a 256 "$pkg"; fi >"$pkg.sha256"
+  echo "$pkg: Helm chart, $(du -h "$pkg" | cut -f1); checksum in $pkg.sha256"
+done

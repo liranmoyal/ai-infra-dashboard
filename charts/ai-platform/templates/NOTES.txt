@@ -1,0 +1,2 @@
+ai-platform installed in namespace {{ .Release.Namespace }} ({{ .Values.global.platform }}).
+Monitoring: see the ai-infra-dashboard notes above. Add-ons {{ if .Values.addons.enabled }}enabled: docs/addons.md has the runtime steps (bot Secret, /llm slash command).{{ else }}disabled.{{ end }}

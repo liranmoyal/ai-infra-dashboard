@@ -203,7 +203,7 @@ groups:
       - alert: LiteLLMDeploymentFailing
         expr: |2
               sum by (litellm_model_name, api_base) (
-                rate(litellm_deployment_failure_responses_total{exception_status!~"400|401|403|404|413|422"}[10m])
+                rate(litellm_deployment_failure_responses_total{api_base!="", exception_status!~"400|401|403|404|413|422"}[10m])
               )
             > 0.05
         for: 10m

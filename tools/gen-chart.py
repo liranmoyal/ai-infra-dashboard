@@ -4,7 +4,9 @@
   examples/airgap/imageset-config.yaml
 Renders the openshift and kubernetes overlays, each with and without the agg-backup overlay, wraps every object in
 the condition under which it appears, and replaces the install parameters (images, sizes, Loki, ...) with values.
-Hand-written chart files: Chart.yaml, templates/_helpers.tpl, templates/secrets.yaml, templates/NOTES.txt.
+Hand-written chart files: Chart.yaml, templates/_helpers.tpl, templates/secrets.yaml, templates/NOTES.txt,
+templates/namespace.yaml, templates/scc.yaml,
+templates/openshift-alertmanager.yaml.
 tests/check-chart.sh checks that `helm template` with the default values equals the kustomize render.
 Usage: gen-chart.py                      write the files above
        gen-chart.py --render P [backup]  print the kustomize render the chart is compared with (P: openshift|kubernetes)
@@ -71,7 +73,7 @@ def condition(combos):
         raise SystemExit(f"gen-chart: unsupported object presence {sorted(combos)}")
     parts = []
     if len(plats) == 1:
-        parts.append(f'(eq $.Values.platform "{plats.pop()}")')
+        parts.append(f'(eq (include "aid.platform" $) "{plats.pop()}")')
     if len(backs) == 1:
         parts.append("$.Values.backup.enabled" if backs.pop() else "(not $.Values.backup.enabled)")
     return parts[0] if len(parts) == 1 else "and " + " ".join(parts)
@@ -139,7 +141,41 @@ def template(kind, name, d, images):
         d = sub(d, r"^      storageClassName: \S+\n",
                 "{{- with $.Values.storageClass }}\n      storageClassName: {{ . }}\n{{- end }}\n", regex=True)
     if kind == "ConfigMap" and name in ("prometheus-raw-config", "prometheus-agg-config"):
-        d = sub(d, "- targets: []", "- targets: [{{ $.Values.alertmanager }}]")
+        # alertmanager: HOST:PORT entries go to the static target list, "openshift" adds the built-in Alertmanager
+        # entry (the snippet install.sh inserts too).
+        with open(os.path.join(ROOT, "manifests", "overlays", "openshift-alertmanager", "alerting.yml")) as f:
+            ocp = "".join("    " + l for l in f)
+        d = sub(d, "- targets: []\n", '- targets: [{{ include "aid.amTargets" $ }}]\n'
+                f'{{{{- if include "aid.amOpenShift" $ }}}}\n{ocp}{{{{- end }}}}\n')
+        # remoteWrite.raw adds to A's list (after the write to B); remoteWrite.agg is B's own list.
+        block = ("{{- with $.Values.remoteWrite.raw }}{{ toYaml . | nindent 6 }}{{- end }}" if name == "prometheus-raw-config"
+                 else "{{- with $.Values.remoteWrite.agg }}\n\n    remote_write:{{ toYaml . | nindent 6 }}{{- end }}")
+        d = sub(d, "\n\n    scrape_configs:", f"\n{block}\n\n    scrape_configs:")
+    if kind == "StatefulSet":  # Secrets for remoteWrite credentials, in both Prometheus servers
+        d = sub(d, "        - mountPath: /etc/prometheus/rules\n          name: rules\n",
+                "        - mountPath: /etc/prometheus/rules\n          name: rules\n"
+                "{{- range $.Values.remoteWrite.secrets }}\n        - mountPath: /etc/prometheus/remote-write/{{ . }}\n"
+                "          name: rw-{{ . }}\n          readOnly: true\n{{- end }}\n")
+        d = sub(d, "      volumes:\n", "      volumes:\n{{- range $.Values.remoteWrite.secrets }}\n"
+                "      - name: rw-{{ . }}\n        secret:\n          secretName: {{ . }}\n{{- end }}\n")
+        # alertmanager: openshift, as manifests/overlays/openshift-alertmanager/statefulset-patch.yaml
+        d = sub(d, "        - mountPath: /etc/prometheus/rules\n          name: rules\n",
+                "        - mountPath: /etc/prometheus/rules\n          name: rules\n"
+                '{{- if include "aid.amOpenShift" $ }}\n        - mountPath: /var/run/secrets/openshift-alertmanager\n'
+                "          name: openshift-alertmanager\n          readOnly: true\n{{- end }}\n")
+        d = sub(d, "      volumes:\n", '      volumes:\n{{- if include "aid.amOpenShift" $ }}\n'
+                "      - name: openshift-alertmanager\n        projected:\n          sources:\n"
+                "          - serviceAccountToken: {path: token, expirationSeconds: 3600}\n"
+                "          - configMap: {name: openshift-service-ca.crt, items: [{key: service-ca.crt, path: service-ca.crt}]}\n"
+                "{{- end }}\n")
+    if kind == "ConfigMap" and name == "grafana-provisioning":  # data source for the first HOST:PORT of alertmanager
+        uid = "alertmanager-external" if "uid: openshift-monitoring" in d else "alertmanager"
+        d = sub(d, "      # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.\n",
+                "      # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.\n"
+                '{{- with include "aid.amTargets" $ | splitList ", " | first }}\n'
+                f"      - name: {uid}\n        uid: {uid}\n        type: alertmanager\n        access: proxy\n"
+                "        url: http://{{ . }}\n        editable: false\n        jsonData:\n"
+                "          implementation: prometheus\n          handleGrafanaManagedAlerts: false\n{{- end }}\n")
     if kind == "ConfigMap" and name == "prometheus-raw-config":
         d = sub(d, "names: [nvidia-gpu-operator]", "names: [{{ $.Values.gpuOperatorNamespace }}]")
         d = sub(d, "names: [openshift-kueue-operator]", "names: [{{ $.Values.kueue.namespace }}]")
@@ -191,7 +227,8 @@ def generate():
                 if full in renames:
                     raise SystemExit(f"gen-chart: ConfigMap {full} has two templated variants")
                 before, data, after = configmap_data(text)
-                ident = f"aid.data.{name}"
+                ident = f"aid.data.{name}"  # per platform variant when both are templated (grafana-provisioning)
+                ident += "".join(f"-{p}" for p in sorted({c[0] for c in combos})) if len(variants) > 1 else ""
                 defines.append(f'{{{{- define "{ident}" }}}}\n{data.rstrip(chr(10))}\n{{{{- end }}}}\n')
                 renames[full] = f'{name}-{{{{ include "{ident}" $ | sha256sum | trunc 10 }}}}'
                 text = f'{before.rstrip(chr(10))}{{{{ include "{ident}" $ }}}}\n{after}'
@@ -206,7 +243,7 @@ def generate():
         for full, expr in renames.items():
             text = re.sub(rf"\b{re.escape(full)}\b", expr, text)
         out.append(f"---\n{text}" if cond is None else f"{{{{- if {cond} }}}}\n---\n{text}{{{{- end }}}}\n")
-    out.append('{{- if and (eq $.Values.platform "kubernetes") $.Values.ingress.host }}\n---\n'
+    out.append('{{- if and (eq (include "aid.platform" $) "kubernetes") $.Values.ingress.host }}\n---\n'
                + ingress() + "{{- end }}\n")
 
     os.makedirs(os.path.join(CHART, "templates"), exist_ok=True)
@@ -249,12 +286,16 @@ mirror:
 
 VALUES = """# Generated by tools/gen-chart.py (make chart) from manifests/: change defaults there, not here.
 
-# openshift (oauth-proxy sign-in, Route) or kubernetes (Grafana admin login, optional Ingress).
+# openshift (oauth-proxy sign-in, Route) or kubernetes (Grafana admin login, optional Ingress). global.platform,
+# when set (the ai-platform umbrella chart), wins.
 platform: openshift
 
 global:
   # Registry host[/path] that replaces the registry of every image, tags and digests kept (e.g. mirror.local:5000).
   imageRegistry: ""
+
+# Create the release namespace with these labels. false: helm install --create-namespace (do not use both).
+namespace: {{create: false, labels: {{}}}}
 
 # The five images, pinned by digest: keep the digest so a mirrored install runs exactly the tested image.
 images:
@@ -279,7 +320,8 @@ gpuOperatorNamespace: nvidia-gpu-operator
 litellm: {{namespace: litellm}}
 # MaaS gateway as namespace/name; empty = detect at install (maas-default-gateway, else a Gateway named *maas*).
 maas: {{gateway: ""}}
-# Alertmanager HOST:PORT for Prometheus A and B; empty = rules run, alerts go nowhere.
+# Alertmanagers of Prometheus A and B, comma-separated: HOST:PORT and/or openshift (built-in alertmanager-main,
+# OpenShift only). Empty = rules run, alerts go nowhere. Grafana gets a data source for the first HOST:PORT.
 alertmanager: ""
 
 # Read-only Loki data sources (LokiStack gateway URLs and tenants); the token comes from service account loki-reader.
@@ -304,6 +346,17 @@ backup:
   enabled: false
   # VolumeSnapshotClass of Prometheus B's storage (kubectl get volumesnapshotclass); required when enabled.
   snapshotClass: ""
+
+# Extra remote_write targets in Prometheus' own format (url, basic_auth, authorization, tls_config,
+# write_relabel_configs, queue_config). agg: Prometheus B, the finalized hourly GPU-hours per client (small, kept long);
+# raw: Prometheus A, every series it keeps (large). secrets: Secrets mounted in both at
+# /etc/prometheus/remote-write/<name>/, e.g. basic_auth.password_file: /etc/prometheus/remote-write/rw-creds/password.
+remoteWrite: {{agg: [], raw: [], secrets: []}}
+
+openshift:
+  # A restricted SCC of the chart's own, usable by every service account of the release namespace. Not needed when
+  # the cluster's restricted-v2 SCC is available (the default): every pod already runs under it.
+  scc: {{create: false}}
 """
 
 if __name__ == "__main__":

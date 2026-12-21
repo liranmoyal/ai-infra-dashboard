@@ -1,0 +1,8 @@
+apiVersion: v2
+name: ai-platform-addons
+description: Add-ons around ai-infra-dashboard on OpenShift AI or Kubernetes - LiteLLM gateway, Mattermost with the /llm budget bot, and sandbox simulators.
+type: application
+# make package may set both from `git describe --tags --always`.
+version: 0.0.0
+appVersion: "0.0.0"
+kubeVersion: ">=1.25.0-0"

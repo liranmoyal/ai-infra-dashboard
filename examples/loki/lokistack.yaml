@@ -9,6 +9,9 @@ spec:
   size: 1x.demo
   limits:
     global:
+      # Without retention the MinIO bucket fills up and ingestion stops.
+      retention:
+        days: 3
       ingestion:
         # The default 4 MB/s answers 429 while the collector sends the node journal backlog after install.
         ingestionRate: 16

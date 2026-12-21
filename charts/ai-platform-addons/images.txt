@@ -1,0 +1,4 @@
+docker.io/mattermost/mattermost-team-edition:12.1.2@sha256:961aefad948b32bf09954db0bfffcc853cf79034118ca2f5cfe2efeddaff9274
+ghcr.io/berriai/litellm:v1.114.2@sha256:bbd6a42197374609fba9da8ca2e4a48d96cae2c60662d94ecd4627fe3481bec3
+registry.access.redhat.com/ubi9/python-312:latest@sha256:2555bda33c1cc13eeaa909bb4433909dd28d4ea6b9011775ac93a1c4784c0c4c
+registry.redhat.io/rhel9/postgresql-16:latest@sha256:3a347e55347ee31237675769c6dc2c4fd0a5b9c9272146055378eb5a7c37b75b

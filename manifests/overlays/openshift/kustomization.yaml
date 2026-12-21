@@ -9,6 +9,7 @@ resources:
   - ../../base
   - route.yaml
   - grafana-auth.yaml
+  - openshift-monitoring.yaml
 
 patches:
   - path: grafana-patch.yaml
@@ -19,3 +20,14 @@ configMapGenerator:
     behavior: merge
     files:
       - datasources.yaml
+
+# The namespace field above moves every object to ai-infra-monitoring; replacements run after it, so this puts the
+# Grafana RoleBinding back in openshift-monitoring (where the monitoring-alertmanager-view Role is).
+replacements:
+  - source:
+      kind: RoleBinding
+      name: ai-infra-monitoring-grafana-alertmanager-view
+      fieldPath: metadata.annotations.ai-infra-dashboard\.io/namespace
+    targets:
+      - select: {kind: RoleBinding, name: ai-infra-monitoring-grafana-alertmanager-view}
+        fieldPaths: [metadata.namespace]

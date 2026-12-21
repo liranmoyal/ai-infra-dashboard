@@ -1,0 +1,19 @@
+# Token of the prometheus ServiceAccount (kubelet-rotated; Prometheus re-reads the file) and the service CA, for
+# alertmanager-main. Prometheus B does not automount its token, so both get this volume.
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: any
+spec:
+  template:
+    spec:
+      containers:
+        - name: prometheus
+          volumeMounts:
+            - {name: openshift-alertmanager, mountPath: /var/run/secrets/openshift-alertmanager, readOnly: true}
+      volumes:
+        - name: openshift-alertmanager
+          projected:
+            sources:
+              - serviceAccountToken: {path: token, expirationSeconds: 3600}
+              - configMap: {name: openshift-service-ca.crt, items: [{key: service-ca.crt, path: service-ca.crt}]}

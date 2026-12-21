@@ -5,6 +5,7 @@
 #   oc -n mattermost create secret generic mattermost --from-literal=db-password="$(openssl rand -hex 16)"
 #   oc -n mattermost get route mattermost   # then set MM_SERVICESETTINGS_SITEURL below to https://<that host>
 # Admin tasks without a login: oc -n mattermost exec deploy/mattermost -- mmctl --local <command>
+# Enterprise Edition (from a tar, with a license): load-image.yaml, then mattermost-enterprise.yaml.
 apiVersion: v1
 kind: Namespace
 metadata:

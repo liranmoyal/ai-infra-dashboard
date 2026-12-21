@@ -21,7 +21,8 @@ spec:
     uri: hf://Qwen/Qwen2.5-1.5B-Instruct
     # Served name, so it is the model_name label in the vLLM and EPP metrics.
     name: Qwen/Qwen2.5-1.5B-Instruct
-  replicas: 2
+  # One replica: the second aid/llmd node runs qwen25-7b-llmd (llminferenceservice-7b.yaml).
+  replicas: 1
   router:
     gateway: {}
     route: {}

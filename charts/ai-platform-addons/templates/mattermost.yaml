@@ -1,0 +1,87 @@
+{{- with .Values.mattermost }}{{- if .enabled }}
+{{- $ns := .namespace.name }}{{- $secret := .existingSecret | default "mattermost" }}
+{{- $site := .siteUrl | default (ternary (printf "https://%s" .host) "" (ne .host "")) }}
+{{- /* The bot may share this namespace (values-sandbox.yaml): then it is an OpenShift AI project too. */}}
+{{ include "addons.namespace" (list $ .namespace (ternary (dict "opendatahub.io/dashboard" "true") dict (and $.Values.bot.enabled (eq $.Values.bot.namespace.name $ns)))) }}
+{{- if not .existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: mattermost
+  namespace: {{ $ns }}
+type: Opaque
+data:
+  db-password: {{ include "addons.secretValue" (list $ $ns "mattermost" "db-password" (randAlphaNum 32)) }}
+---
+{{- end }}
+{{ include "addons.postgres" (list $ $ns $secret "mattermost" .storage) }}
+---
+{{ include "addons.pvc" (list $ $ns "mattermost-data" .storage) }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mattermost
+  namespace: {{ $ns }}
+  labels: {app.kubernetes.io/name: mattermost}
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app.kubernetes.io/name: mattermost}
+  template:
+    metadata:
+      labels: {app.kubernetes.io/name: mattermost}
+    spec:
+      {{- include "addons.podSpec" (list $ "mattermost") | nindent 6 }}
+      containers:
+        - name: mattermost
+          image: {{ include "addons.image" (list $ $.Values.images.mattermost) }}
+          env:
+            - name: DB_PASSWORD
+              valueFrom: {secretKeyRef: {name: {{ $secret }}, key: db-password}}
+            - {name: MM_SQLSETTINGS_DRIVERNAME, value: postgres}
+            - {name: MM_SQLSETTINGS_DATASOURCE, value: "postgres://mattermost:$(DB_PASSWORD)@postgres:5432/mattermost?sslmode=disable&connect_timeout=10"}
+            {{- with $site }}
+            - {name: MM_SERVICESETTINGS_SITEURL, value: {{ . | quote }}}
+            {{- end }}
+            # mmctl --local inside the pod: admin tasks without a login (docs/addons.md).
+            - {name: MM_SERVICESETTINGS_ENABLELOCALMODE, value: "true"}
+            - {name: MM_SERVICESETTINGS_ENABLECOMMANDS, value: "true"}
+            - {name: MM_SERVICESETTINGS_ENABLEPOSTUSERNAMEOVERRIDE, value: "true"}
+            # Slash commands to in-cluster services are blocked unless the host is listed here.
+            - {name: MM_SERVICESETTINGS_ALLOWEDUNTRUSTEDINTERNALCONNECTIONS, value: "llm-budget-bot.{{ $.Values.bot.namespace.name }}.svc llm-budget-bot.{{ $.Values.bot.namespace.name }}.svc.cluster.local"}
+          ports: [{containerPort: 8065, name: http}]
+          readinessProbe:
+            httpGet: {path: /api/v4/system/ping, port: 8065}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /api/v4/system/ping, port: 8065}
+            initialDelaySeconds: 120
+          resources: {{ toYaml .resources | nindent 12 }}
+          {{- include "addons.containerSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - {name: data, mountPath: /mattermost/data}
+            - {name: config, mountPath: /mattermost/config}
+            - {name: logs, mountPath: /mattermost/logs}
+            - {name: plugins, mountPath: /mattermost/plugins}
+            - {name: client-plugins, mountPath: /mattermost/client/plugins}
+      volumes:
+        - name: data
+          persistentVolumeClaim: {claimName: mattermost-data}
+        - {name: config, emptyDir: {}}
+        - {name: logs, emptyDir: {}}
+        - {name: plugins, emptyDir: {}}
+        - {name: client-plugins, emptyDir: {}}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mattermost
+  namespace: {{ $ns }}
+spec:
+  selector: {app.kubernetes.io/name: mattermost}
+  ports: [{port: 8065, targetPort: 8065, name: http}]
+---
+{{ include "addons.expose" (list $ $ns "mattermost" 8065 .host) }}
+{{- end }}{{- end }}

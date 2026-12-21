@@ -1,0 +1,27 @@
+# Grafana's openshift-monitoring (Thanos Querier) and alertmanager (alertmanager-main) data sources: a long-lived
+# token of the grafana ServiceAccount, read-only access to the platform metrics and to the built-in Alertmanager.
+apiVersion: v1
+kind: Secret
+metadata:
+  name: grafana-token
+  annotations:
+    kubernetes.io/service-account.name: grafana
+type: kubernetes.io/service-account-token
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ai-infra-monitoring-grafana-cluster-monitoring-view
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: cluster-monitoring-view}
+subjects: [{kind: ServiceAccount, name: grafana, namespace: ai-infra-monitoring}]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: ai-infra-monitoring-grafana-alertmanager-view
+  namespace: openshift-monitoring
+  annotations:
+    # kustomization.yaml copies this back into metadata.namespace after the namespace transformer.
+    ai-infra-dashboard.io/namespace: openshift-monitoring
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: monitoring-alertmanager-view}
+subjects: [{kind: ServiceAccount, name: grafana, namespace: ai-infra-monitoring}]

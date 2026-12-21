@@ -1,0 +1,6 @@
+    # OpenShift built-in Alertmanager: token and service CA from statefulset-patch.yaml.
+    - scheme: https
+      authorization: {credentials_file: /var/run/secrets/openshift-alertmanager/token}
+      tls_config: {ca_file: /var/run/secrets/openshift-alertmanager/service-ca.crt}
+      static_configs:
+        - targets: [alertmanager-main.openshift-monitoring.svc:9094]

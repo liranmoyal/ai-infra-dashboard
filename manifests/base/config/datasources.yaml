@@ -45,3 +45,4 @@ datasources:
     secureJsonData:
       httpHeaderValue1: ${LOKI_APP_TENANT}
       httpHeaderValue2: Bearer ${LOKI_TOKEN}
+  # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.

@@ -1,0 +1,10 @@
+# Argo CD on kubernetes, charts from a Git mirror. Edit site.yaml, then:
+#   kubectl apply -k deploy/argocd/overlays/kubernetes-git
+namespace: argocd
+resources:
+  - ../../base          # one Application (charts/ai-platform); ../../base-split = one per chart
+  - site.yaml
+components:
+  - ../../components/site
+  - ../../components/kubernetes
+  - ../../components/git

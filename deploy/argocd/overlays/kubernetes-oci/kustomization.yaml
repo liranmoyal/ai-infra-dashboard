@@ -1,0 +1,9 @@
+# Argo CD on kubernetes, charts from an OCI registry. Edit site.yaml, then:
+#   kubectl apply -k deploy/argocd/overlays/kubernetes-oci
+namespace: argocd
+resources:
+  - ../../base          # one Application (charts/ai-platform); ../../base-split = one per chart
+  - site.yaml
+components:
+  - ../../components/site
+  - ../../components/kubernetes

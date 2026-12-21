@@ -3,11 +3,21 @@
 # fast-sc, Kueue in kueue-system (v1beta1 only), no LokiStack, LiteLLM in litellm-gw, Limitador in maas-kuadrant, GPU pods in pods.json. FAKE_NO_DEFAULT_SC=1 drops the
 # default class, FAKE_K8S=1 drops the route.openshift.io API (plain Kubernetes), FAKE_ALL_LABELED=1 labels every namespace,
 # FAKE_DCGM_CONFIG=<cm> gives the ClusterPolicy its own metrics ConfigMap, FAKE_MAAS_GW=1 adds Gateways.
+# Also: OpenShift FAKE_OCP_VERSION (default 4.20.33) with the built-in Alertmanager and Thanos querier, Mattermost in
+# chat, Secrets rw-token (token, ca.crt) in ai-infra-monitoring and llm-budget-bot (litellm-key, slash-token) in chat;
+# FAKE_NO_GPU=1 hides the dcgm-exporter.
 case "$*" in
   whoami) echo admin ;;
   "auth can-i create clusterrole") echo yes ;;
-  "get pods -A -l app=nvidia-dcgm-exporter"*) echo gpu-operator ;;
+  "get pods -A -l app=nvidia-dcgm-exporter"*) [ -n "${FAKE_NO_GPU:-}" ] || echo gpu-operator ;;
+  "-n ai-infra-monitoring get secret rw-token -o go-template="*) echo "ca.crt token " ;;
+  "-n chat get secret llm-budget-bot -o go-template="*) echo "litellm-key slash-token " ;;
+  *" get secret "*" -o go-template="*) echo "Error from server (NotFound)" >&2; exit 1 ;;
   "-n ai-infra-monitoring get "*) ;; # nothing installed yet
+  "get clusterversion version -o jsonpath="*) echo "${FAKE_OCP_VERSION:-4.20.33}" ;;
+  "-n openshift-monitoring get svc -o name") printf '%s\n' service/alertmanager-main service/thanos-querier ;;
+  "get deploy -A --field-selector metadata.name=mattermost"*) echo chat ;;
+  "-n litellm-gw get svc litellm -o jsonpath="*) echo 4000 ;;
   "get sc -o jsonpath="*) [ -n "${FAKE_NO_DEFAULT_SC:-}" ] || echo fast-sc ;;
   "get sc fast-sc -o jsonpath={.provisioner}" | "get sc slow-sc -o jsonpath={.provisioner}") echo csi.example.com ;;
   "get sc "*) echo "Error from server (NotFound)" >&2; exit 1 ;;

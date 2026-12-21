@@ -1,0 +1,29 @@
+# Add-ons (charts/ai-platform-addons): LiteLLM, Mattermost and the /llm bot, simulators. Toggles in its values.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-platform-addons
+spec:
+  project: default
+  source:
+    repoURL: SET-IN-SITE-YAML
+    chart: ai-platform-addons
+    targetRevision: SET-IN-SITE-YAML
+    helm:
+      releaseName: addons
+      valuesObject:
+        platform: openshift
+        global:
+          imageRegistry: SET-IN-SITE-YAML
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-platform
+  syncPolicy:
+    # Turn on once the first diff is clean:
+    # automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true             # install.sh applies server-side too; the dashboards ConfigMap is large
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}

@@ -1,0 +1,11 @@
+# The only file to edit: where Argo CD gets the charts and where the cluster pulls the images.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: site
+  annotations:
+    config.kubernetes.io/local-config: "true"   # read by kustomize, never applied
+data:
+  repoURL: https://git.internal.example/platform/ai-infra-dashboard.git   # Git mirror of this repository
+  revision: main                                    # branch, tag or commit
+  imageRegistry: registry.internal.example:5000   # mirror of the images (tools/images.sh); empty = public registries

@@ -1,0 +1,50 @@
+# The default OpenShift GitOps instance can't write everywhere. These are the kinds the charts render: namespaces,
+# ClusterRoles and bindings (Prometheus, Grafana, kube-state-metrics, SCC use), SecurityContextConstraints
+# (openshift.scc.create=true), and in the platform namespaces ConfigMaps, Secrets, Services, ServiceAccounts,
+# Deployments, StatefulSets, PVCs, NetworkPolicies, Routes, CronJobs, Kueue queues. escalate and bind are needed
+# because the charts create ClusterRoles: that is close to cluster-admin, so review it before you apply it.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: ai-platform-argocd-deployer
+rules:
+  - apiGroups: [""]
+    resources: [namespaces, configmaps, secrets, services, serviceaccounts, persistentvolumeclaims]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [apps]
+    resources: [deployments, statefulsets]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [batch]
+    resources: [cronjobs, jobs]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [networking.k8s.io]
+    resources: [networkpolicies, ingresses]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [route.openshift.io]
+    resources: [routes, routes/custom-host]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [rbac.authorization.k8s.io]
+    resources: [roles, rolebindings, clusterroles, clusterrolebindings]
+    verbs: [get, list, watch, create, update, patch, delete, bind, escalate]
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    verbs: [get, list, watch, create, update, patch, delete, use]
+  - apiGroups: [snapshot.storage.k8s.io]
+    resources: [volumesnapshots]
+    verbs: [get, list, watch, create, update, patch, delete]
+  - apiGroups: [kueue.x-k8s.io]
+    resources: [clusterqueues, localqueues, resourceflavors]
+    verbs: [get, list, watch, create, update, patch, delete]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: ai-platform-argocd-deployer
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: ai-platform-argocd-deployer
+subjects:
+  - kind: ServiceAccount
+    name: openshift-gitops-argocd-application-controller
+    namespace: openshift-gitops

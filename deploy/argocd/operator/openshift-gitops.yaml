@@ -1,0 +1,26 @@
+# OpenShift GitOps operator (Argo CD on OpenShift). It creates the default Argo CD instance in openshift-gitops.
+# Disconnected: the redhat-operators catalog must be mirrored first (oc-mirror, examples/airgap/imageset-config.yaml).
+#   oc apply -f deploy/argocd/operator/openshift-gitops.yaml
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: openshift-gitops-operator
+---
+apiVersion: operators.coreos.com/v1
+kind: OperatorGroup
+metadata:
+  name: openshift-gitops-operator
+  namespace: openshift-gitops-operator
+spec: {}
+---
+apiVersion: operators.coreos.com/v1alpha1
+kind: Subscription
+metadata:
+  name: openshift-gitops-operator
+  namespace: openshift-gitops-operator
+spec:
+  channel: latest
+  name: openshift-gitops-operator
+  source: redhat-operators
+  sourceNamespace: openshift-marketplace
+  installPlanApproval: Automatic

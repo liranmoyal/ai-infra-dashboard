@@ -1,0 +1,11 @@
+{{- /* Hand-written: the release namespace, when the chart (or Argo CD) should own it (values namespace). */}}
+{{- if .Values.namespace.create }}
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: {{ .Release.Namespace }}
+  {{- with .Values.namespace.labels }}
+  labels:
+    {{- toYaml . | nindent 4 }}
+  {{- end }}
+{{- end }}

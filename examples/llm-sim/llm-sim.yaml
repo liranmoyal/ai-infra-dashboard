@@ -27,8 +27,11 @@ spec:
           image: registry.access.redhat.com/ubi9/python-312
           command: [python3, -u, /app/sim.py]
           env:
-            # Spread LiteLLM traffic over the models: the KServe 0.5B twice as often as the llm-d 1.5B.
-            - {name: MODELS, value: "qwen25-05b-instruct,qwen25-05b-instruct,qwen25-15b-llmd"}
+            # A compressed day every 30 minutes (night 0.25x, midday 2x), times LOAD.
+            - {name: LOAD, value: "3"}
+            - {name: DAY_SECONDS, value: "1800"}
+            # Spread LiteLLM traffic over the models: the KServe 0.5B twice as often as each llm-d model.
+            - {name: MODELS, value: "qwen25-05b-instruct,qwen25-05b-instruct,qwen25-15b-llmd,qwen25-7b-llmd"}
           resources:
             requests: {cpu: 20m, memory: 64Mi}
             limits: {memory: 256Mi}

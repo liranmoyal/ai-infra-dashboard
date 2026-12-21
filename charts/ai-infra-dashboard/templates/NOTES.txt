@@ -1,5 +1,5 @@
-{{- $ns := .Release.Namespace }}{{- $c := ternary "oc" "kubectl" (eq .Values.platform "openshift") -}}
-GPU usage monitoring installed in namespace {{ $ns }} ({{ .Values.platform }}). Checks (need jq):
+{{- $ns := .Release.Namespace }}{{- $c := ternary "oc" "kubectl" (eq (include "aid.platform" .) "openshift") -}}
+GPU usage monitoring installed in namespace {{ $ns }} ({{ include "aid.platform" . }}). Checks (need jq):
 
 1. Pods ready (prometheus-raw-0, prometheus-agg-0, kube-state-metrics, grafana):
    {{ $c }} -n {{ $ns }} rollout status sts/prometheus-raw && {{ $c }} -n {{ $ns }} rollout status sts/prometheus-agg && {{ $c }} -n {{ $ns }} rollout status deploy/grafana
@@ -14,7 +14,7 @@ GPU usage monitoring installed in namespace {{ $ns }} ({{ .Values.platform }}). 
    {{ $c }} get pods -A -o json | jq -r '[.items[] | select(.status.phase != "Succeeded" and .status.phase != "Failed") | select([.spec.containers[], (.spec.initContainers // [])[] | .resources | (.requests // {}) + (.limits // {}) | has("nvidia.com/gpu")] | any) | .metadata.namespace] | unique[]' | while read -r n; do [ -n "$({{ $c }} get ns "$n" -o jsonpath='{.metadata.labels.client}')" ] || echo "{{ $c }} label namespace $n client=<team>"; done
 
 5. Grafana (dashboards in folder "GPU usage"):
-{{- if eq .Values.platform "openshift" }}
+{{- if eq (include "aid.platform" .) "openshift" }}
    https://$(oc -n {{ $ns }} get route grafana -o jsonpath='{.spec.host}')   sign in with your OpenShift login
 {{- else }}
 {{- if .Values.ingress.host }}

@@ -15,8 +15,8 @@ if [ $# -eq 0 ]; then
     [ -e "$f" ] || continue
     grep -qxF "      - ../../../$f" "$content" || { echo "check-manifests: $f not listed in $content" >&2; exit 1; }
   done
-  # The OpenShift data sources are the base ones plus the service CA lines, nothing else.
-  ds_strip() { grep -v -e tlsAuthWithCACert -e tlsCACert -e '^ *# ' "$1"; }
+  # The OpenShift data sources are the base ones plus the service CA lines and the OpenShift-only block.
+  ds_strip() { sed '/# OpenShift only/,/# PARAM external Alertmanager/d' "$1" | grep -v -e tlsAuthWithCACert -e tlsCACert -e '^ *# '; }
   diff <(ds_strip manifests/base/config/datasources.yaml) <(ds_strip manifests/overlays/openshift/datasources.yaml) >/dev/null ||
     { echo "check-manifests: overlays/openshift/datasources.yaml drifted from base/config/datasources.yaml" >&2; exit 1; }
   tmp=$(mktemp -d)
@@ -31,6 +31,13 @@ if [ $# -eq 0 ]; then
     echo "check-manifests: kubernetes render has OpenShift-only objects (above)" >&2; exit 1
   fi
   grep -q 'name: grafana-admin' "$tmp/kubernetes.yaml" || { echo "check-manifests: kubernetes Grafana does not read Secret grafana-admin" >&2; exit 1; }
+  # Grafana's openshift-monitoring and alertmanager data sources: the token Secret, and the RoleBinding must stay in
+  # openshift-monitoring (the overlay's namespace field would move it; a replacement moves it back).
+  for want in 'uid: openshift-monitoring' 'uid: alertmanager' 'name: grafana-token' 'name: cluster-monitoring-view'; do
+    grep -q "$want" "$tmp/openshift.yaml" || { echo "check-manifests: openshift render has no '$want'" >&2; exit 1; }
+  done
+  grep -q 'namespace: openshift-monitoring' <<<"$(grep -A1 '^  name: ai-infra-monitoring-grafana-alertmanager-view$' "$tmp/openshift.yaml")" ||
+    { echo "check-manifests: RoleBinding ai-infra-monitoring-grafana-alertmanager-view is not in openshift-monitoring" >&2; exit 1; }
   for p in openshift kubernetes; do bash "$0" "$tmp/$p.yaml"; done
   exit 0
 fi

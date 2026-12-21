@@ -28,6 +28,7 @@ air-gapped ready. Cluster-wide monitoring is left alone.
 | Kubernetes | install.sh | `./install.sh --platform kubernetes` | [Kubernetes](docs/install.md#kubernetes) |
 | Kubernetes | Helm | `helm install ... --set platform=kubernetes --set gpuOperatorNamespace=gpu-operator` | [Kubernetes](docs/install.md#kubernetes-with-helm) |
 | Air-gapped | either | `tools/images.sh save` / `load REG`, then `--registry REG` or `--set global.imageRegistry=REG` | [Fast path](docs/install.md#fast-path-openshift-disconnected) |
+| OpenShift or Kubernetes | Argo CD | `oc apply -k deploy/argocd/overlays/openshift-oci` (one Application for everything) | [Argo CD](docs/argocd.md) |
 
 ## Quick start
 

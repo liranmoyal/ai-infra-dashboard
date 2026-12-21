@@ -1,0 +1,18 @@
+apiVersion: v2
+name: ai-platform
+description: The whole platform from one values file - GPU usage monitoring (ai-infra-dashboard) and its add-ons (ai-platform-addons).
+type: application
+# make package may set both from `git describe --tags --always`.
+version: 0.0.0
+appVersion: "0.0.0"
+kubeVersion: ">=1.25.0-0"
+# Local paths: helm dependency build (and Argo CD) needs no chart repository, so it works on a closed network.
+dependencies:
+  - name: ai-infra-dashboard
+    version: "*"
+    repository: file://../ai-infra-dashboard
+  - name: ai-platform-addons
+    alias: addons
+    version: "*"
+    repository: file://../ai-platform-addons
+    condition: addons.enabled

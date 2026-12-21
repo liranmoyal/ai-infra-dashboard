@@ -1,0 +1,70 @@
+{{- with .Values.lifecycle }}{{- if .enabled }}
+{{- $ns := .namespace.name }}
+{{ include "addons.namespace" (list $ .namespace dict) }}
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: lifecycle, namespace: {{ $ns }}}
+---
+{{- range list "team-nlp" "team-search" }}
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata: {name: lifecycle-sim, namespace: {{ . }}}
+rules:
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [create, get, list, delete]
+  - apiGroups: [apps]
+    resources: [deployments]
+    verbs: [create, get, list]
+  - apiGroups: [apps]
+    resources: [deployments/scale]
+    verbs: [get, patch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: lifecycle-sim, namespace: {{ . }}}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: Role, name: lifecycle-sim}
+subjects: [{kind: ServiceAccount, name: lifecycle, namespace: {{ $ns }}}]
+---
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: lifecycle
+  namespace: {{ $ns }}
+data:
+  lifecycle.py: {{ $.Files.Get "files/lifecycle.py" | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: lifecycle
+  namespace: {{ $ns }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: lifecycle}
+  template:
+    metadata:
+      labels: {app: lifecycle}
+      annotations:
+        checksum/code: {{ $.Files.Get "files/lifecycle.py" | sha256sum }}
+    spec:
+      serviceAccountName: lifecycle
+      {{- include "addons.podSpec" (list $ "python") | nindent 6 }}
+      containers:
+        - name: lifecycle
+          image: {{ include "addons.image" (list $ $.Values.images.python) }}
+          command: [python3, -u, /app/lifecycle.py]
+          env:
+            # The jobs and notebooks it starts use the same (mirrored) image.
+            - {name: IMAGE, value: {{ include "addons.image" (list $ $.Values.images.python) | quote }}}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          {{- include "addons.containerSecurity" $ | nindent 10 }}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes:
+        - name: app
+          configMap: {name: lifecycle}
+{{- end }}{{- end }}

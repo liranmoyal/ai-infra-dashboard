@@ -191,6 +191,10 @@ PANEL_HELP = {
     "Prompt reuse": "Share of prompt tokens served from cache (prefix cache); higher is faster and cheaper.",
     "Where the time goes": "Average time per request waiting, reading the prompt and writing the answer.",
     "Tokens per request": "Average prompt and answer length; a jump points at one heavy client.",
+    "Usage per model in the time range": "What each model served in the picked time range, counted on the model servers: every caller, with or without LiteLLM.",
+    "Gateway usage per model in the time range": "What went through LiteLLM per model name in the picked time range: requests, tokens, spend, and how many keys used it.",
+    "Tokens per second, per model": "Prompt tokens read and tokens generated per second by each model.",
+    "Requests per second, per model": "Finished requests per second for each model.",
     "Model servers: load and GPUs": "Each KServe model server: owning team, traffic, share through LiteLLM, queue, memory, first-word wait, GPUs.",
     "Who drives each model": "Each LiteLLM key per model server: requests, its share of that server, and the GPUs it keeps busy.",
     "LiteLLM vs direct traffic": "Requests per model server: all, and through LiteLLM; the gap is callers that skip the gateway.",
@@ -307,10 +311,13 @@ def table(title, targets, rename, desc="", ds=RAW, overrides=None, noValue=None,
     """targets are instant table queries merged into one row per series key. Only the `rename` columns show, in
     that order, so internal labels (__name__, job, instance, info values) stay hidden. noValue = text for an
     empty table, cell_noValue = text for an empty cell, widths = {column: pixels}."""
-    tr = [{"id": "merge", "options": {}}] if merge else []
+    # Recorded series keep __name__, different in each query, and merge would not join their rows.
+    tr = [{"id": "organize", "options": {"excludeByName": {"__name__": True}}}, {"id": "merge", "options": {}}] if merge else []
     tr.append({"id": "filterFieldsByName", "options": {"include": {"names": list(rename)}}})
     tr.append({"id": "organize", "options": {"excludeByName": {}, "renameByName": rename,
                                              "indexByName": {k: i for i, k in enumerate(rename)}}})
+    if cell_noValue is None and merge and len(targets) > 1:
+        cell_noValue = "-"  # else an empty cell shows the whole-table noValue text
     ovr = [] if cell_noValue is None else [
         {"matcher": {"id": "byRegexp", "options": ".*"}, "properties": [{"id": "noValue", "value": cell_noValue}]}]
     ovr += overrides or []
@@ -948,6 +955,43 @@ def serving_platform():
              "", "percentunit", steps=CAP_STEPS,
              noValue=no_vllm, spark=True))
 
+    L.row("Usage per model")
+    by_model = "sum by (namespace, model_name)"
+    gen = f"{by_model} (increase(vllm:generation_tokens_total{{{VSEL}}}[$__range]))"
+    usage = table("Usage per model in the time range", [
+        t(f"{by_model} (increase(vllm:request_success_total{{{VSEL}}}[$__range]))", ref="A", instant=True, fmt="table"),
+        t(f"{by_model} (increase(vllm:prompt_tokens_total{{{VSEL}}}[$__range]))", ref="B", instant=True, fmt="table"),
+        t(gen, ref="C", instant=True, fmt="table"),
+        t(f"{gen} / ignoring (namespace, model_name) group_left () sum({gen})", ref="D", instant=True, fmt="table")],
+        {"namespace": "Namespace", "model_name": "Model", "Value #A": "Requests", "Value #B": "Prompt tokens",
+         "Value #C": "Generated tokens", "Value #D": "Share of generated"},
+        overrides=[unit_override("Requests", "short"), unit_override("Prompt tokens", "short"),
+                   unit_override("Generated tokens", "short"), unit_override("Share of generated", "percentunit")],
+        noValue=no_req)
+    usage["options"]["sortBy"] = [{"displayName": "Generated tokens", "desc": True}]
+    L.add(usage, 12, 8)
+    gw, gsel = "sum by (requested_model)", '{requested_model!=""}'
+    gw_usage = table("Gateway usage per model in the time range", [
+        t(f"{gw} (increase(litellm_proxy_total_requests_metric_total{gsel}[$__range])) > 0", ref="A", instant=True, fmt="table"),
+        t(f"{gw} (increase(litellm_total_tokens_metric_total{gsel}[$__range]))", ref="B", instant=True, fmt="table"),
+        t(f"{gw} (increase(litellm_spend_metric_total{gsel}[$__range]))", ref="C", instant=True, fmt="table"),
+        t(f"count by (requested_model) (sum by (requested_model, api_key_alias) (increase(litellm_proxy_total_requests_metric_total{gsel}[$__range])) > 0)",
+          ref="D", instant=True, fmt="table")],
+        {"requested_model": "LiteLLM model", "Value #A": "Requests", "Value #B": "Tokens", "Value #C": "Spend",
+         "Value #D": "Keys using it"},
+        overrides=[unit_override("Requests", "short"), unit_override("Tokens", "short"), money("Spend"),
+                   unit_override("Keys using it", "short")],
+        noValue="LiteLLM not detected")
+    gw_usage["options"]["sortBy"] = [{"displayName": "Requests", "desc": True}]
+    L.add(gw_usage, 12, 8)
+    L.add(ts("Tokens per second, per model", [
+        t(f"sum by (model_name) (rate(vllm:prompt_tokens_total{{{VSEL}}}[$__rate_interval]))", "{{model_name}} prompt", "A"),
+        t(f"sum by (model_name) (rate(vllm:generation_tokens_total{{{VSEL}}}[$__rate_interval]))", "{{model_name}} generated", "B")],
+        unit="short", noValue=no_vllm), 12, 8)
+    L.add(ts("Requests per second, per model", [
+        t(f"sum by (model_name) (rate(vllm:request_success_total{{{VSEL}}}[$__rate_interval]))", "{{model_name}}")],
+        unit="reqps", noValue=no_vllm), 12, 8)
+
     L.row("Trends")
     L.add(ts("Answers by outcome", [
         t(f"sum by (model_name, finished_reason) (rate(vllm:request_success_total{{{VSEL}}}[$__rate_interval]))",
@@ -1074,10 +1118,10 @@ def serving_platform():
     no_litellm = "LiteLLM not detected"
     keys = table("Gateway users", [
         t("gateway_key:requests:rate5m > 0", ref="A", instant=True, fmt="table"),
-        t("gateway_key:tokens:rate5m", ref="B", instant=True, fmt="table"),
-        t("gateway_key:errors:ratio_rate5m", ref="C", instant=True, fmt="table"),
-        t("gateway_key:rate_limited:ratio_rate5m", ref="D", instant=True, fmt="table"),
-        t("gateway_key:spend:increase1h", ref="E", instant=True, fmt="table")],
+        t("gateway_key:tokens:rate5m and gateway_key:requests:rate5m > 0", ref="B", instant=True, fmt="table"),
+        t("gateway_key:errors:ratio_rate5m and gateway_key:requests:rate5m > 0", ref="C", instant=True, fmt="table"),
+        t("gateway_key:rate_limited:ratio_rate5m and gateway_key:requests:rate5m > 0", ref="D", instant=True, fmt="table"),
+        t("gateway_key:spend:increase1h and gateway_key:requests:rate5m > 0", ref="E", instant=True, fmt="table")],
         {"api_key_alias": "Key", "team_alias": "Team", "user": "User", "Value #A": "Requests/s", "Value #B": "Tokens/s",
          "Value #C": "Errors", "Value #D": "Refused (429)", "Value #E": "Spend (1h)"},
         overrides=[unit_override("Requests/s", "reqps"), unit_override("Tokens/s", "short"),
@@ -1113,9 +1157,10 @@ def serving_platform():
         unit="s", noValue=no_litellm), 12, 8)
 
     def budgets(title, by, name, left, cap):
-        used = f"1 - min by ({by}) ({left}) / (max by ({by}) ({cap}) > 0)"
-        b = table(title, [t(f"max by ({by}) ({cap}) > 0", ref="A", instant=True, fmt="table"),
-                          t(f"min by ({by}) ({left})", ref="B", instant=True, fmt="table"),
+        capped = f"max by ({by}) ({cap}) > 0"
+        used = f"1 - min by ({by}) ({left}) / ({capped})"
+        b = table(title, [t(capped, ref="A", instant=True, fmt="table"),
+                          t(f"clamp_min(min by ({by}) ({left}), 0) and on ({by}) ({capped})", ref="B", instant=True, fmt="table"),
                           t(used, ref="C", instant=True, fmt="table")],
                   {by: name, "Value #A": "Budget", "Value #B": "Left", "Value #C": "Used"},
                   overrides=[money("Budget"), money("Left"), unit_override("Used", "percentunit")],
@@ -1127,11 +1172,12 @@ def serving_platform():
     L.add(budgets("Key budgets", "api_key_alias", "Key", "litellm_remaining_api_key_budget_metric",
                   "litellm_api_key_max_budget_metric"), 12, 8)
     who = "api_key_alias, team_alias, user"
+    active = f"sum by ({who}) (increase({req}[$__range])) > 0"
     users = table("Gateway users in the time range", [
-        t(f"sum by ({who}) (increase({req}[$__range])) > 0", ref="A", instant=True, fmt="table"),
-        t(f"sum by ({who}) (increase(litellm_total_tokens_metric_total[$__range]))", ref="B", instant=True, fmt="table"),
-        t(f"sum by ({who}) (increase(litellm_spend_metric_total[$__range]))", ref="C", instant=True, fmt="table"),
-        t(f'sum by ({who}) (increase({req}{{status_code=~"429|422"}}[$__range]))', ref="D", instant=True, fmt="table")],
+        t(active, ref="A", instant=True, fmt="table"),
+        t(f"sum by ({who}) (increase(litellm_total_tokens_metric_total[$__range])) and ({active})", ref="B", instant=True, fmt="table"),
+        t(f"sum by ({who}) (increase(litellm_spend_metric_total[$__range])) and ({active})", ref="C", instant=True, fmt="table"),
+        t(f'sum by ({who}) (increase({req}{{status_code=~"429|422"}}[$__range])) and ({active})', ref="D", instant=True, fmt="table")],
         {"api_key_alias": "Key", "team_alias": "Team", "user": "User", "Value #A": "Requests", "Value #B": "Tokens",
          "Value #C": "Spend", "Value #D": "Refused"},
         overrides=[unit_override("Requests", "short"), unit_override("Tokens", "short"), money("Spend"),
@@ -1307,7 +1353,8 @@ def start_here():
             {"id": "custom.cellOptions", "value": {"type": "color-text"}}]}],
         widths={"UUID": 330, "alertname": 220})
     # order = 10 x layer rank + severity, whatever the value columns are called (Value, Value #A, Value #B)
-    alerts["transformations"][1:1] = [
+    after_merge = [x["id"] for x in alerts["transformations"]].index("merge") + 1
+    alerts["transformations"][after_merge:after_merge] = [
         {"id": "calculateField", "options": {"mode": "reduceRow", "reduce": {"reducer": "max"}, "alias": "Order"}},
         {"id": "sortBy", "options": {"sort": [{"field": "Order", "desc": False}]}}]
     L.id += 1

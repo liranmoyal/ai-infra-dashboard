@@ -91,3 +91,59 @@ if grep -nE 'docker\.io|quay\.io|registry\.k8s\.io|registry\.redhat\.io' "$tmp/m
   fail "public registry names left in the mirror render (above)"
 fi
 echo "chart: global.imageRegistry moves all $(wc -l <"$chart/images.txt" | tr -d ' ') images; images.txt and the oc-mirror example match"
+
+# Main chart options: namespace, SCC (openshift only) and remote write render, and the Prometheus configs stay valid.
+opts=(--set namespace.create=true --set openshift.scc.create=true --set 'remoteWrite.secrets={rw}'
+      --set 'remoteWrite.agg[0].url=https://central.test/api/v1/write'
+      --set 'remoteWrite.raw[0].url=https://thanos.test/api/v1/receive' --set storageClass=x
+      --set 'alertmanager=openshift\,am.test:9093')
+helm lint --strict "$chart" "${opts[@]}" >"$tmp/lint" 2>&1 || { cat "$tmp/lint" >&2; fail "helm lint with options failed"; }
+helm template aid "$chart" -n mon "${opts[@]}" >"$tmp/opts.yaml"
+bash tests/check-manifests.sh "$tmp/opts.yaml" >/dev/null
+grep -q '^kind: Namespace$' "$tmp/opts.yaml" || fail "namespace.create renders no Namespace"
+grep -q '^kind: SecurityContextConstraints$' "$tmp/opts.yaml" || fail "openshift.scc.create renders no SCC"
+grep -q 'url: https://central.test/api/v1/write' "$tmp/opts.yaml" || fail "remoteWrite.agg missing from Prometheus B"
+grep -q 'url: https://thanos.test/api/v1/receive' "$tmp/opts.yaml" || fail "remoteWrite.raw missing from Prometheus A"
+[ "$(grep -c 'secretName: rw$' "$tmp/opts.yaml")" -eq 2 ] || fail "remoteWrite.secrets not mounted in both Prometheus"
+# alertmanager=openshift,HOST:PORT: both Prometheus send to both; Grafana gets the built-in and the external one.
+[ "$(grep -c 'targets: \[am.test:9093\]$' "$tmp/opts.yaml")" -eq 2 ] || fail "alertmanager HOST:PORT not in both Prometheus"
+[ "$(grep -c 'targets: \[alertmanager-main.openshift-monitoring.svc:9094\]$' "$tmp/opts.yaml")" -eq 2 ] ||
+  fail "alertmanager=openshift not in both Prometheus"
+grep -q '^  name: mon-prometheus-alertmanager-edit$' "$tmp/opts.yaml" || fail "alertmanager=openshift renders no RoleBinding"
+[ "$(grep -c 'mountPath: /var/run/secrets/openshift-alertmanager$' "$tmp/opts.yaml")" -eq 2 ] ||
+  fail "alertmanager=openshift: token volume not in both Prometheus"
+for uid in openshift-monitoring alertmanager alertmanager-external; do
+  grep -q "^        uid: $uid$" "$tmp/opts.yaml" || fail "Grafana data source $uid missing (openshift)"
+done
+grep -q '^        url: http://am.test:9093$' "$tmp/opts.yaml" || fail "external Alertmanager data source has the wrong URL"
+helm template aid "$chart" "${opts[@]}" --set global.platform=kubernetes >"$tmp/opts-k8s.yaml"
+if grep -qE '^kind: (SecurityContextConstraints|Route)$' "$tmp/opts-k8s.yaml"; then fail "global.platform=kubernetes still renders an SCC or Route"; fi
+if grep -qE 'alertmanager-main|openshift-monitoring|alertmanager-external' "$tmp/opts-k8s.yaml"; then
+  fail "global.platform=kubernetes still renders OpenShift monitoring pieces"
+fi
+grep -q '^        uid: alertmanager$' "$tmp/opts-k8s.yaml" || fail "Grafana data source alertmanager missing (kubernetes)"
+echo "chart: namespace, SCC, remote write, alertmanager and global.platform options render valid configs"
+
+# Umbrella charts/ai-platform, offline (file:// dependencies): production defaults = monitoring stack + /llm bot;
+# values-sandbox.yaml adds LiteLLM, Mattermost and the simulators.
+umbrella=charts/ai-platform
+helm dependency build "$umbrella" >/dev/null
+names() { awk -v k="$2" '$0 == "kind: " k {f=1} f && /^  name:/ {print $2; f=0}' "$1" | sort -u | tr '\n' ' '; }
+for p in openshift kubernetes; do
+  for v in prod sandbox; do
+    vals=(--set "global.platform=$p"); [ "$v" = prod ] || vals+=(-f "$umbrella/values-sandbox.yaml")
+    helm lint --strict "$umbrella" "${vals[@]}" >"$tmp/lint" 2>&1 || { cat "$tmp/lint" >&2; fail "helm lint $umbrella $p $v failed"; }
+    helm template aid "$umbrella" -n ai-infra-monitoring "${vals[@]}" >"$tmp/umbrella-$p-$v.yaml"
+  done
+  [ "$(names "$tmp/umbrella-$p-prod.yaml" Namespace)" = "ai-infra-monitoring llm-budget-bot " ] || fail "umbrella prod ($p) namespaces: $(names "$tmp/umbrella-$p-prod.yaml" Namespace)"
+  [ "$(names "$tmp/umbrella-$p-prod.yaml" Deployment)" = "grafana kube-state-metrics llm-budget-bot " ] ||
+    fail "umbrella prod ($p) Deployments: $(names "$tmp/umbrella-$p-prod.yaml" Deployment)"
+  for ns in ai-infra-monitoring litellm mattermost; do
+    [[ " $(names "$tmp/umbrella-$p-sandbox.yaml" Namespace)" == *" $ns "* ]] || fail "umbrella sandbox ($p) does not create namespace $ns"
+  done
+done
+grep -q '^kind: Route$' "$tmp/umbrella-openshift-sandbox.yaml" || fail "umbrella openshift renders no Route"
+if grep -q '^kind: Route$' "$tmp/umbrella-kubernetes-sandbox.yaml"; then fail "global.platform=kubernetes does not reach both charts"; fi
+helm template aid "$umbrella" -f "$umbrella/values-sandbox.yaml" --set global.imageRegistry=mirror.local:5000 >"$tmp/umbrella-mirror.yaml"
+if images "$tmp/umbrella-mirror.yaml" | grep -v '^mirror\.local:5000/'; then fail "umbrella images above are not on the mirror"; fi
+echo "chart: umbrella $umbrella renders production (stack + bot) and sandbox values for openshift and kubernetes; all images mirrored"

@@ -1,0 +1,38 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-infra-dashboard
+spec:
+  project: default
+  source:
+    repoURL: SET-IN-SITE-YAML
+    chart: ai-infra-dashboard
+    targetRevision: SET-IN-SITE-YAML
+    helm:
+      releaseName: aid
+      valuesObject:
+        platform: openshift
+        global:
+          imageRegistry: SET-IN-SITE-YAML
+        # Helm lookup returns nothing under Argo CD: see docs/argocd.md, "Values to set".
+        releaseImages: false
+        maas: {gateway: ""}
+        gpuOperatorNamespace: nvidia-gpu-operator
+        kueue: {enabled: true, namespace: openshift-kueue-operator, apiVersion: v1beta2}
+        alertmanager: ""
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-infra-monitoring
+  syncPolicy:
+    # Turn on once the first diff is clean:
+    # automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true             # install.sh applies server-side too; the dashboards ConfigMap is large
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+  ignoreDifferences:
+    - kind: Secret
+      name: loki-token
+      jsonPointers: [/data]

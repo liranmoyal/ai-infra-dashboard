@@ -97,6 +97,9 @@ tests:
         values: '0+60x30'
       - series: 'litellm_deployment_failure_responses_total{litellm_model_name="hosted_vllm/llama", api_base="http://c", exception_status="503"}'
         values: '0+1x30'
+      # A key's own rate limit (429 from LiteLLM, no backend) is not a backend failure.
+      - series: 'litellm_deployment_failure_responses_total{api_key_alias="k", exception_class="HTTPException", exception_status="429"}'
+        values: '0+60x30'
     promql_expr_test:
       - expr: count by (alertname, api_base) (ALERTS{alertstate="firing", alertname="LiteLLMDeploymentFailing"})
         eval_time: 25m

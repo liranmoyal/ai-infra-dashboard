@@ -5,3 +5,5 @@
 *.tgz.sha256
 .claude/
 manifests/overlays/site/
+site.env
+values-site.yaml

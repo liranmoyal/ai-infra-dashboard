@@ -1,0 +1,41 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-platform
+spec:
+  project: default
+  source:
+    repoURL: SET-IN-SITE-YAML        # overlays/<flavor>/site.yaml
+    chart: ai-platform
+    targetRevision: SET-IN-SITE-YAML
+    helm:
+      releaseName: aid
+      valuesObject:
+        global:
+          platform: openshift
+          imageRegistry: SET-IN-SITE-YAML
+        # Argo CD renders with helm template, so Helm lookup returns nothing. Set here what install.sh detects or
+        # lookup reads on a live cluster (docs/argocd.md, "Values to set"). Every other value: charts/ai-platform/values.yaml.
+        ai-infra-dashboard:
+          releaseImages: false           # lookup of the openshift/ image streams: use the pinned, mirrored images
+          maas: {gateway: ""}            # e.g. openshift-ingress/maas-default-gateway
+          gpuOperatorNamespace: nvidia-gpu-operator
+          kueue: {enabled: true, namespace: openshift-kueue-operator, apiVersion: v1beta2}
+          alertmanager: ""               # HOST:PORT of your Alertmanager
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: ai-infra-monitoring
+  syncPolicy:
+    # Turn on once the first diff is clean:
+    # automated: {prune: true, selfHeal: true}
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true             # install.sh applies server-side too; the dashboards ConfigMap is large
+    retry:
+      limit: 5
+      backoff: {duration: 10s, factor: 2, maxDuration: 3m}
+  ignoreDifferences:
+    # Kubernetes fills the service-account token Secret after creation.
+    - kind: Secret
+      name: loki-token
+      jsonPointers: [/data]

@@ -1,0 +1,16 @@
+# Charts from a Git mirror of this repository instead of the OCI registry.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Application, name: ai-platform}
+    patch: |
+      - {op: remove, path: /spec/source/chart}
+      - {op: add, path: /spec/source/path, value: charts/ai-platform}
+  - target: {kind: Application, name: ai-infra-dashboard}
+    patch: |
+      - {op: remove, path: /spec/source/chart}
+      - {op: add, path: /spec/source/path, value: charts/ai-infra-dashboard}
+  - target: {kind: Application, name: ai-platform-addons}
+    patch: |
+      - {op: remove, path: /spec/source/chart}
+      - {op: add, path: /spec/source/path, value: charts/ai-platform-addons}

@@ -857,7 +857,7 @@
     },
     {
       "type": "row",
-      "title": "Trends",
+      "title": "Usage per model",
       "collapsed": false,
       "panels": [],
       "id": 6,
@@ -866,6 +866,585 @@
         "w": 24,
         "x": 0,
         "y": 5
+      }
+    },
+    {
+      "type": "table",
+      "title": "Usage per model in the time range",
+      "description": "What each model served in the picked time range, counted on the model servers: every caller, with or without LiteLLM.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-raw"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (namespace, model_name) (\n  increase(\n    vllm:request_success_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__range]\n  )\n)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (namespace, model_name) (\n  increase(\n    vllm:prompt_tokens_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__range]\n  )\n)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (namespace, model_name) (\n  increase(\n    vllm:generation_tokens_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__range]\n  )\n)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "  sum by (namespace, model_name) (\n    increase(\n      vllm:generation_tokens_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__range]\n    )\n  )\n/ ignoring (namespace, model_name) group_left ()\n  sum(\n    sum by (namespace, model_name) (\n      increase(\n        vllm:generation_tokens_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__range]\n      )\n    )\n  )",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "No requests in this time range",
+          "custom": {
+            "align": "auto",
+            "minWidth": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Prompt tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Generated tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Share of generated"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "percentunit"
+              },
+              {
+                "id": "decimals",
+                "value": 1
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Generated tokens",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true
+            }
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "namespace",
+                "model_name",
+                "Value #A",
+                "Value #B",
+                "Value #C",
+                "Value #D"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "renameByName": {
+              "namespace": "Namespace",
+              "model_name": "Model",
+              "Value #A": "Requests",
+              "Value #B": "Prompt tokens",
+              "Value #C": "Generated tokens",
+              "Value #D": "Share of generated"
+            },
+            "indexByName": {
+              "namespace": 0,
+              "model_name": 1,
+              "Value #A": 2,
+              "Value #B": 3,
+              "Value #C": 4,
+              "Value #D": 5
+            }
+          }
+        }
+      ],
+      "id": 7,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 6
+      }
+    },
+    {
+      "type": "table",
+      "title": "Gateway usage per model in the time range",
+      "description": "What went through LiteLLM per model name in the picked time range: requests, tokens, spend, and how many keys used it.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-raw"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "  sum by (requested_model) (\n    increase(litellm_proxy_total_requests_metric_total{requested_model!=\"\"}[$__range])\n  )\n>\n  0",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (requested_model) (increase(litellm_total_tokens_metric_total{requested_model!=\"\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "C",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (requested_model) (increase(litellm_spend_metric_total{requested_model!=\"\"}[$__range]))",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        },
+        {
+          "refId": "D",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "count by (requested_model) (\n    sum by (requested_model, api_key_alias) (\n      increase(litellm_proxy_total_requests_metric_total{requested_model!=\"\"}[$__range])\n    )\n  >\n    0\n)",
+          "legendFormat": "__auto",
+          "range": false,
+          "instant": true,
+          "format": "table"
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "LiteLLM not detected",
+          "custom": {
+            "align": "auto",
+            "minWidth": 80
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Requests"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Tokens"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Spend"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 2
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "Keys using it"
+            },
+            "properties": [
+              {
+                "id": "unit",
+                "value": "short"
+              },
+              {
+                "id": "decimals",
+                "value": 0
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "sortBy": [
+          {
+            "displayName": "Requests",
+            "desc": true
+          }
+        ]
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true
+            }
+          }
+        },
+        {
+          "id": "merge",
+          "options": {}
+        },
+        {
+          "id": "filterFieldsByName",
+          "options": {
+            "include": {
+              "names": [
+                "requested_model",
+                "Value #A",
+                "Value #B",
+                "Value #C",
+                "Value #D"
+              ]
+            }
+          }
+        },
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {},
+            "renameByName": {
+              "requested_model": "LiteLLM model",
+              "Value #A": "Requests",
+              "Value #B": "Tokens",
+              "Value #C": "Spend",
+              "Value #D": "Keys using it"
+            },
+            "indexByName": {
+              "requested_model": 0,
+              "Value #A": 1,
+              "Value #B": 2,
+              "Value #C": 3,
+              "Value #D": 4
+            }
+          }
+        }
+      ],
+      "id": 8,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 6
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Tokens per second, per model",
+      "description": "Prompt tokens read and tokens generated per second by each model.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-raw"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (model_name) (\n  rate(\n    vllm:prompt_tokens_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n  )\n)",
+          "legendFormat": "{{model_name}} prompt",
+          "range": true,
+          "instant": false
+        },
+        {
+          "refId": "B",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (model_name) (\n  rate(\n    vllm:generation_tokens_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n  )\n)",
+          "legendFormat": "{{model_name}} generated",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "decimals": 0,
+          "noValue": "No vLLM pods in the selected namespaces",
+          "custom": {
+            "spanNulls": false,
+            "showPoints": "never",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "gradientMode": "opacity"
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ],
+          "sortBy": "Mean",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 9,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 14
+      }
+    },
+    {
+      "type": "timeseries",
+      "title": "Requests per second, per model",
+      "description": "Finished requests per second for each model.",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "prometheus-raw"
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "expr": "sum by (model_name) (\n  rate(\n    vllm:request_success_total{model_name=~\"$vllm_model\",namespace=~\"$serving_ns\",pod=~\"$vllm_pod\"}[$__rate_interval]\n  )\n)",
+          "legendFormat": "{{model_name}}",
+          "range": true,
+          "instant": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps",
+          "decimals": 2,
+          "noValue": "No vLLM pods in the selected namespaces",
+          "custom": {
+            "spanNulls": false,
+            "showPoints": "never",
+            "lineWidth": 1,
+            "fillOpacity": 10,
+            "gradientMode": "opacity"
+          },
+          "color": {
+            "mode": "palette-classic-by-name"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "legend": {
+          "showLegend": true,
+          "displayMode": "table",
+          "placement": "bottom",
+          "calcs": [
+            "lastNotNull",
+            "mean",
+            "max"
+          ],
+          "sortBy": "Mean",
+          "sortDesc": true
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "id": 10,
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 14
+      }
+    },
+    {
+      "type": "row",
+      "title": "Trends",
+      "collapsed": false,
+      "panels": [],
+      "id": 11,
+      "gridPos": {
+        "h": 1,
+        "w": 24,
+        "x": 0,
+        "y": 22
       }
     },
     {
@@ -956,12 +1535,12 @@
           "sort": "desc"
         }
       },
-      "id": 7,
+      "id": 12,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 6
+        "y": 23
       }
     },
     {
@@ -1043,12 +1622,12 @@
           "sort": "desc"
         }
       },
-      "id": 8,
+      "id": 13,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 6
+        "y": 23
       }
     },
     {
@@ -1056,12 +1635,12 @@
       "title": "Request path: who, model, GPU",
       "collapsed": false,
       "panels": [],
-      "id": 9,
+      "id": 14,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 14
+        "y": 31
       }
     },
     {
@@ -1167,6 +1746,18 @@
           }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -1293,6 +1884,14 @@
       },
       "transformations": [
         {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true
+            }
+          }
+        },
+        {
           "id": "merge",
           "options": {}
         },
@@ -1346,12 +1945,12 @@
           }
         }
       ],
-      "id": 10,
+      "id": 15,
       "gridPos": {
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 15
+        "y": 32
       }
     },
     {
@@ -1409,6 +2008,18 @@
           }
         },
         "overrides": [
+          {
+            "matcher": {
+              "id": "byRegexp",
+              "options": ".*"
+            },
+            "properties": [
+              {
+                "id": "noValue",
+                "value": "-"
+              }
+            ]
+          },
           {
             "matcher": {
               "id": "byName",
@@ -1471,6 +2082,14 @@
       },
       "transformations": [
         {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "__name__": true
+            }
+          }
+        },
+        {
           "id": "merge",
           "options": {}
         },
@@ -1515,12 +2134,12 @@
           }
         }
       ],
-      "id": 11,
+      "id": 16,
       "gridPos": {
         "h": 7,
         "w": 24,
         "x": 0,
-        "y": 22
+        "y": 39
       }
     },
     {
@@ -1591,12 +2210,12 @@
           "sort": "desc"
         }
       },
-      "id": 12,
+      "id": 17,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 0,
-        "y": 29
+        "y": 46
       }
     },
     {
@@ -1656,12 +2275,12 @@
           "sort": "desc"
         }
       },
-      "id": 13,
+      "id": 18,
       "gridPos": {
         "h": 8,
         "w": 12,
         "x": 12,
-        "y": 29
+        "y": 46
       }
     },
     {
@@ -1750,12 +2369,12 @@
               }
             }
           ],
-          "id": 15,
+          "id": 20,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 38
+            "y": 55
           }
         },
         {
@@ -1841,21 +2460,21 @@
               }
             }
           ],
-          "id": 16,
+          "id": 21,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 45
+            "y": 62
           }
         }
       ],
-      "id": 14,
+      "id": 19,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 37
+        "y": 54
       }
     },
     {
@@ -1931,12 +2550,12 @@
               "sort": "desc"
             }
           },
-          "id": 18,
+          "id": 23,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 53
+            "y": 70
           }
         },
         {
@@ -2018,12 +2637,12 @@
               "sort": "desc"
             }
           },
-          "id": 19,
+          "id": 24,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 53
+            "y": 70
           }
         },
         {
@@ -2094,12 +2713,12 @@
               "sort": "desc"
             }
           },
-          "id": 20,
+          "id": 25,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 61
+            "y": 78
           }
         },
         {
@@ -2187,12 +2806,12 @@
               "sort": "desc"
             }
           },
-          "id": 21,
+          "id": 26,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 61
+            "y": 78
           }
         },
         {
@@ -2274,12 +2893,12 @@
               "sort": "desc"
             }
           },
-          "id": 22,
+          "id": 27,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 69
+            "y": 86
           }
         },
         {
@@ -2345,12 +2964,12 @@
               "sort": "desc"
             }
           },
-          "id": 23,
+          "id": 28,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 69
+            "y": 86
           }
         },
         {
@@ -2432,12 +3051,12 @@
               "sort": "desc"
             }
           },
-          "id": 24,
+          "id": 29,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 77
+            "y": 94
           }
         },
         {
@@ -2503,12 +3122,12 @@
               "sort": "desc"
             }
           },
-          "id": 25,
+          "id": 30,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 77
+            "y": 94
           }
         },
         {
@@ -2570,12 +3189,12 @@
               "sort": "desc"
             }
           },
-          "id": 26,
+          "id": 31,
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 0,
-            "y": 85
+            "y": 102
           }
         },
         {
@@ -2657,12 +3276,12 @@
               "sort": "desc"
             }
           },
-          "id": 27,
+          "id": 32,
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 8,
-            "y": 85
+            "y": 102
           }
         },
         {
@@ -2733,21 +3352,21 @@
               "sort": "desc"
             }
           },
-          "id": 28,
+          "id": 33,
           "gridPos": {
             "h": 8,
             "w": 8,
             "x": 16,
-            "y": 85
+            "y": 102
           }
         }
       ],
-      "id": 17,
+      "id": 22,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 52
+        "y": 69
       }
     },
     {
@@ -2811,12 +3430,12 @@
             "wideLayout": true,
             "showPercentChange": false
           },
-          "id": 30,
+          "id": 35,
           "gridPos": {
             "h": 8,
             "w": 6,
             "x": 0,
-            "y": 94
+            "y": 111
           }
         },
         {
@@ -2903,12 +3522,12 @@
               "sort": "desc"
             }
           },
-          "id": 31,
+          "id": 36,
           "gridPos": {
             "h": 8,
             "w": 9,
             "x": 6,
-            "y": 94
+            "y": 111
           }
         },
         {
@@ -2990,21 +3609,21 @@
               "sort": "desc"
             }
           },
-          "id": 32,
+          "id": 37,
           "gridPos": {
             "h": 8,
             "w": 9,
             "x": 15,
-            "y": 94
+            "y": 111
           }
         }
       ],
-      "id": 29,
+      "id": 34,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 93
+        "y": 110
       }
     },
     {
@@ -3039,7 +3658,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "gateway_key:tokens:rate5m",
+              "expr": "gateway_key:tokens:rate5m and gateway_key:requests:rate5m > 0",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -3051,7 +3670,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "gateway_key:errors:ratio_rate5m",
+              "expr": "gateway_key:errors:ratio_rate5m and gateway_key:requests:rate5m > 0",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -3063,7 +3682,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "gateway_key:rate_limited:ratio_rate5m",
+              "expr": "gateway_key:rate_limited:ratio_rate5m and gateway_key:requests:rate5m > 0",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -3075,7 +3694,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "gateway_key:spend:increase1h",
+              "expr": "gateway_key:spend:increase1h and gateway_key:requests:rate5m > 0",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -3091,6 +3710,18 @@
               }
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*"
+                },
+                "properties": [
+                  {
+                    "id": "noValue",
+                    "value": "-"
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -3185,6 +3816,14 @@
           },
           "transformations": [
             {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "__name__": true
+                }
+              }
+            },
+            {
               "id": "merge",
               "options": {}
             },
@@ -3232,12 +3871,12 @@
               }
             }
           ],
-          "id": 34,
+          "id": 39,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 103
+            "y": 120
           }
         },
         {
@@ -3376,12 +4015,12 @@
               "sort": "desc"
             }
           },
-          "id": 35,
+          "id": 40,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 111
+            "y": 128
           }
         },
         {
@@ -3479,12 +4118,12 @@
               "sort": "desc"
             }
           },
-          "id": 36,
+          "id": 41,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 111
+            "y": 128
           }
         },
         {
@@ -3566,12 +4205,12 @@
               "sort": "desc"
             }
           },
-          "id": 37,
+          "id": 42,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 119
+            "y": 136
           }
         },
         {
@@ -3642,12 +4281,12 @@
               "sort": "desc"
             }
           },
-          "id": 38,
+          "id": 43,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 119
+            "y": 136
           }
         },
         {
@@ -3677,7 +4316,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "min by (team_alias) (litellm_remaining_team_budget_metric)",
+              "expr": "  clamp_min(min by (team_alias) (litellm_remaining_team_budget_metric), 0)\nand on (team_alias)\n  (max by (team_alias) (litellm_team_max_budget_metric) > 0)",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -3705,6 +4344,18 @@
               }
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*"
+                },
+                "properties": [
+                  {
+                    "id": "noValue",
+                    "value": "-"
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -3766,6 +4417,14 @@
             ]
           },
           "transformations": [
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "__name__": true
+                }
+              }
+            },
             {
               "id": "merge",
               "options": {}
@@ -3802,12 +4461,12 @@
               }
             }
           ],
-          "id": 39,
+          "id": 44,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 127
+            "y": 144
           }
         },
         {
@@ -3837,7 +4496,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "min by (api_key_alias) (litellm_remaining_api_key_budget_metric)",
+              "expr": "  clamp_min(min by (api_key_alias) (litellm_remaining_api_key_budget_metric), 0)\nand on (api_key_alias)\n  (max by (api_key_alias) (litellm_api_key_max_budget_metric) > 0)",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -3865,6 +4524,18 @@
               }
             },
             "overrides": [
+              {
+                "matcher": {
+                  "id": "byRegexp",
+                  "options": ".*"
+                },
+                "properties": [
+                  {
+                    "id": "noValue",
+                    "value": "-"
+                  }
+                ]
+              },
               {
                 "matcher": {
                   "id": "byName",
@@ -3927,6 +4598,14 @@
           },
           "transformations": [
             {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "__name__": true
+                }
+              }
+            },
+            {
               "id": "merge",
               "options": {}
             },
@@ -3962,12 +4641,12 @@
               }
             }
           ],
-          "id": 40,
+          "id": 45,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 127
+            "y": 144
           }
         },
         {
@@ -3997,7 +4676,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "sum by (api_key_alias, team_alias, user) (increase(litellm_total_tokens_metric_total[$__range]))",
+              "expr": "  sum by (api_key_alias, team_alias, user) (increase(litellm_total_tokens_metric_total[$__range]))\nand\n  (\n      sum by (api_key_alias, team_alias, user) (\n        increase(litellm_proxy_total_requests_metric_total[$__range])\n      )\n    >\n      0\n  )",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -4009,7 +4688,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "sum by (api_key_alias, team_alias, user) (increase(litellm_spend_metric_total[$__range]))",
+              "expr": "  sum by (api_key_alias, team_alias, user) (increase(litellm_spend_metric_total[$__range]))\nand\n  (\n      sum by (api_key_alias, team_alias, user) (\n        increase(litellm_proxy_total_requests_metric_total[$__range])\n      )\n    >\n      0\n  )",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -4021,7 +4700,7 @@
                 "type": "prometheus",
                 "uid": "prometheus-raw"
               },
-              "expr": "sum by (api_key_alias, team_alias, user) (\n  increase(litellm_proxy_total_requests_metric_total{status_code=~\"429|422\"}[$__range])\n)",
+              "expr": "  sum by (api_key_alias, team_alias, user) (\n    increase(litellm_proxy_total_requests_metric_total{status_code=~\"429|422\"}[$__range])\n  )\nand\n  (\n      sum by (api_key_alias, team_alias, user) (\n        increase(litellm_proxy_total_requests_metric_total[$__range])\n      )\n    >\n      0\n  )",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -4127,6 +4806,14 @@
           },
           "transformations": [
             {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "__name__": true
+                }
+              }
+            },
+            {
               "id": "merge",
               "options": {}
             },
@@ -4171,12 +4858,12 @@
               }
             }
           ],
-          "id": 41,
+          "id": 46,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 135
+            "y": 152
           }
         },
         {
@@ -4241,21 +4928,21 @@
               "sort": "desc"
             }
           },
-          "id": 42,
+          "id": 47,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 143
+            "y": 160
           }
         }
       ],
-      "id": 33,
+      "id": 38,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 102
+        "y": 119
       }
     },
     {
@@ -4344,21 +5031,21 @@
               }
             }
           ],
-          "id": 44,
+          "id": 49,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 152
+            "y": 169
           }
         }
       ],
-      "id": 43,
+      "id": 48,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 151
+        "y": 168
       }
     },
     {
@@ -4417,6 +5104,14 @@
           },
           "transformations": [
             {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "__name__": true
+                }
+              }
+            },
+            {
               "id": "merge",
               "options": {}
             },
@@ -4455,12 +5150,12 @@
               }
             }
           ],
-          "id": 46,
+          "id": 51,
           "gridPos": {
             "h": 6,
             "w": 24,
             "x": 0,
-            "y": 160
+            "y": 177
           }
         },
         {
@@ -4573,12 +5268,12 @@
               "sort": "desc"
             }
           },
-          "id": 47,
+          "id": 52,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 0,
-            "y": 166
+            "y": 183
           }
         },
         {
@@ -4676,6 +5371,14 @@
           },
           "transformations": [
             {
+              "id": "organize",
+              "options": {
+                "excludeByName": {
+                  "__name__": true
+                }
+              }
+            },
+            {
               "id": "merge",
               "options": {}
             },
@@ -4711,21 +5414,21 @@
               }
             }
           ],
-          "id": 48,
+          "id": 53,
           "gridPos": {
             "h": 8,
             "w": 12,
             "x": 12,
-            "y": 166
+            "y": 183
           }
         }
       ],
-      "id": 45,
+      "id": 50,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 159
+        "y": 176
       }
     },
     {
@@ -4855,12 +5558,12 @@
               "sort": "desc"
             }
           },
-          "id": 50,
+          "id": 55,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 175
+            "y": 192
           }
         },
         {
@@ -5050,12 +5753,12 @@
               }
             }
           ],
-          "id": 51,
+          "id": 56,
           "gridPos": {
             "h": 8,
             "w": 24,
             "x": 0,
-            "y": 183
+            "y": 200
           }
         },
         {
@@ -5100,12 +5803,12 @@
             "wrapLogMessage": true,
             "enableLogDetails": true
           },
-          "id": 52,
+          "id": 57,
           "gridPos": {
             "h": 10,
             "w": 24,
             "x": 0,
-            "y": 191
+            "y": 208
           }
         },
         {
@@ -5193,21 +5896,21 @@
               }
             }
           ],
-          "id": 53,
+          "id": 58,
           "gridPos": {
             "h": 7,
             "w": 24,
             "x": 0,
-            "y": 201
+            "y": 218
           }
         }
       ],
-      "id": 49,
+      "id": 54,
       "gridPos": {
         "h": 1,
         "w": 24,
         "x": 0,
-        "y": 174
+        "y": 191
       }
     }
   ]

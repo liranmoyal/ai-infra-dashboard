@@ -1,0 +1,53 @@
+{{- with .Values.llmSim }}{{- if .enabled }}
+{{- $ns := .namespace.name }}
+{{ include "addons.namespace" (list $ .namespace dict) }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: llm-sim
+  namespace: {{ $ns }}
+data:
+  sim.py: {{ $.Files.Get "files/sim.py" | quote }}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-sim
+  namespace: {{ $ns }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-sim}
+  template:
+    metadata:
+      labels: {app: llm-sim}
+      annotations:
+        checksum/code: {{ $.Files.Get "files/sim.py" | sha256sum }}
+    spec:
+      {{- include "addons.podSpec" (list $ "python") | nindent 6 }}
+      containers:
+        - name: sim
+          image: {{ include "addons.image" (list $ $.Values.images.python) }}
+          command: [python3, -u, /app/sim.py]
+          env:
+            - {name: MODELS, value: {{ .models | quote }}}
+            - {name: MODEL, value: {{ .directModel | quote }}}
+            - {name: VLLM_URL, value: {{ .vllmUrl | quote }}}
+            - {name: LITELLM_URL, value: "http://litellm.{{ $.Values.litellm.namespace.name }}.svc:4000"}
+            - {name: MATTERMOST_URL, value: "http://mattermost.{{ $.Values.mattermost.namespace.name }}.svc:8065"}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          {{- include "addons.containerSecurity" $ | nindent 10 }}
+          volumeMounts:
+            - {name: code, mountPath: /app}
+            - {name: keys, mountPath: /etc/sim/keys, readOnly: true}
+            - {name: mm, mountPath: /etc/sim/mm, readOnly: true}
+      volumes:
+        - name: code
+          configMap: {name: llm-sim}
+        - name: keys
+          secret: {secretName: litellm-sim-keys}
+        - name: mm
+          secret: {secretName: mattermost-sim-users, optional: true}
+{{- end }}{{- end }}

@@ -1,0 +1,19 @@
+# Upstream Argo CD on Kubernetes (its controller is cluster-admin by default): platform=kubernetes values.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+patches:
+  - target: {kind: Application, name: "ai-infra-dashboard|ai-platform-addons"}
+    patch: |
+      - {op: replace, path: /spec/source/helm/valuesObject/platform, value: kubernetes}
+  # Pre-create Secret grafana-admin (key password): a chart-generated random password would change on every render.
+  - target: {kind: Application, name: ai-platform}
+    patch: |
+      - {op: replace, path: /spec/source/helm/valuesObject/global/platform, value: kubernetes}
+      - {op: replace, path: /spec/source/helm/valuesObject/ai-infra-dashboard/gpuOperatorNamespace, value: gpu-operator}
+      - {op: replace, path: /spec/source/helm/valuesObject/ai-infra-dashboard/kueue/namespace, value: kueue-system}
+      - {op: add, path: /spec/source/helm/valuesObject/ai-infra-dashboard/grafana, value: {adminSecret: grafana-admin}}
+  - target: {kind: Application, name: ai-infra-dashboard}
+    patch: |
+      - {op: replace, path: /spec/source/helm/valuesObject/gpuOperatorNamespace, value: gpu-operator}
+      - {op: replace, path: /spec/source/helm/valuesObject/kueue/namespace, value: kueue-system}
+      - {op: add, path: /spec/source/helm/valuesObject/grafana, value: {adminSecret: grafana-admin}}

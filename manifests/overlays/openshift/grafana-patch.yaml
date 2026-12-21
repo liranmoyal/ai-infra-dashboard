@@ -22,6 +22,9 @@ spec:
             - {name: GF_AUTH_BASIC_ENABLED, value: "false"}
             # No OpenShift user may become the Grafana server admin by name; everything is provisioned.
             - {name: GF_SECURITY_ADMIN_USER, value: grafana-local-admin}
+            # Bearer token of the openshift-monitoring and alertmanager data sources (openshift-monitoring.yaml).
+            - name: GRAFANA_TOKEN
+              valueFrom: {secretKeyRef: {name: grafana-token, key: token}}
           volumeMounts:
             - {name: service-ca, mountPath: /etc/grafana/service-ca}
         - name: oauth-proxy

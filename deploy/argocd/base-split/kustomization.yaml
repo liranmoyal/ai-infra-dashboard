@@ -1,0 +1,4 @@
+# Alternative to ../base: one Argo CD Application per chart (dashboard, add-ons).
+resources:
+  - app-dashboard.yaml
+  - app-addons.yaml

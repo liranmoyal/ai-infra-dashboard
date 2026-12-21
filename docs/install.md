@@ -2,7 +2,7 @@
 
 [Fast path: OpenShift disconnected](#fast-path-openshift-disconnected) · [Choose your path](#choose-your-path) · [OpenShift](#openshift) · [Kubernetes](#kubernetes) · [Air-gapped](#air-gapped) ·
 [Build the packages](#build-the-packages) · [Upgrade and remove](#upgrade-and-remove) · Reference: [install.sh](#installsh),
-[Helm values](#helm-values), [Manual install](#manual-install), [Parameters](#parameters), [Alertmanager](#alertmanager),
+[Helm values](#helm-values), [One place](#one-place-the-ai-platform-chart), [Manual install](#manual-install), [Parameters](#parameters), [Alertmanager](#alertmanager),
 [Overlays](#overlays), [Grafana](#grafana)
 
 ## Fast path: OpenShift disconnected
@@ -18,15 +18,22 @@ SKIP_REDHAT=1 tools/images.sh save ./images   # Grafana, Prometheus, kube-state-
 
 Carry in the `.tar.gz`, its `.sha256` and the `images` folder.
 
-**2. On the bastion** (`oc login` as cluster-admin, `skopeo login <REG>`, `python3`):
+**2. On the bastion.** It needs only `bash` and `python3`, plus `oc` (or `kubectl`), `helm` for the bot, and `skopeo`
+(or `oc`) to load the images. Missing `oc`, `kubectl` or `helm`: the bundled `bin/linux-amd64/` next to `install.sh` or
+one folder up is used. No internet, `jq` or `git`. Log in: `oc login` as cluster-admin, `skopeo login <REG>` (or
+`podman login <REG>` when `oc` loads the images).
 
 ```bash
 sha256sum -c ai-infra-dashboard-<version>.tar.gz.sha256 && tar -xzf ai-infra-dashboard-<version>.tar.gz
 cd ai-infra-dashboard-<version> && tools/images.sh load ../images <REG>     # checks every digest
-./install.sh --registry <REG> --with-profiling --with-backup --alertmanager <host:port> --dry-run   # read what it found
-./install.sh --registry <REG> --with-profiling --with-backup --alertmanager <host:port>
+./install.sh                                  # the wizard: detects, asks, saves site.env, shows a summary, asks to apply
 ```
 
+The [wizard](#the-wizard) asks only what it could not find or what is a site choice. Next time, or from a script:
+`./install.sh --config site.env --yes`. The flags still work as before:
+`./install.sh --registry <REG> --with-profiling --with-backup --alertmanager openshift --non-interactive`.
+
+`--alertmanager openshift` sends to the built-in Alertmanager; add your own as `openshift,<host:port>`.
 Drop what you do not have: `--alertmanager` (alerts then go nowhere), `--with-backup` (needs a VolumeSnapshotClass),
 `--with-profiling` (restarts the DCGM exporter; it stops if the ClusterPolicy already has its own metrics ConfigMap).
 The end prints the Grafana URL and one `label namespace` command per GPU namespace without a `client` label.
@@ -67,6 +74,7 @@ If a pod is in `ImagePullBackOff`: an image is missing in `<REG>`; rerun `tools/
 | Kubernetes | install.sh | `./install.sh --platform kubernetes` | [Kubernetes](#kubernetes-with-installsh) |
 | Kubernetes | Helm | `helm install ... --set platform=kubernetes` | [Kubernetes](#kubernetes-with-helm) |
 | Kubernetes air-gapped | either | as above, plus `imagePullSecrets` if needed | [Air-gapped](#air-gapped) |
+| OpenShift or Kubernetes | Argo CD | `oc apply -k deploy/argocd/overlays/openshift-oci` (or `kubernetes-oci`, `*-git`) | [Argo CD](argocd.md) |
 
 - `install.sh` detects the platform, storage class, GPU Operator, Kueue and LokiStack, then runs a health check.
 - The Helm chart detects nothing. Set [values](#helm-values).
@@ -79,7 +87,7 @@ If a pod is in `ImagePullBackOff`: an image is missing in `<REG>`; rerun `tools/
 - A storage class for `ReadWriteOnce` volumes (50 Gi for Prometheus A, 10 Gi for B).
 - The images in `images.txt` in your registry ([Mirror](#mirror)).
 - Optional: Loki, Alertmanager, Kueue, a CSI snapshot driver (backup), OpenShift AI MaaS.
-- Workstation: `oc`, `kubectl`, `python3`, `jq`. Helm path: Helm 3.8 or newer.
+- Bastion: `oc` or `kubectl`, `python3`, `bash`. Images: `skopeo`. Helm path: Helm 3.8 or newer.
 
 ### Platforms
 
@@ -277,17 +285,22 @@ Helm: `helm uninstall aid -n ai-infra-monitoring` keeps the Prometheus volumes a
 ## install.sh
 
 ```bash
-./install.sh [--platform openshift|kubernetes] [--ingress-host HOST] [--registry REG] [--storage-class SC] \
-             [--alertmanager HOST:PORT] [--with-profiling] [--with-backup] [--dry-run]
+./install.sh [--config site.env | --wizard] [--non-interactive] [--yes] \
+             [--platform openshift|kubernetes] [--ingress-host HOST] [--registry REG] [--storage-class SC] \
+             [--alertmanager openshift|HOST:PORT[,...]] [--with-profiling] [--with-backup] [--dry-run]
 ```
 
 | Flag | Effect | Without it |
 | --- | --- | --- |
+| `--config FILE` | Settings from `FILE` (as the wizard writes `site.env`), no questions; flags win over it. | |
+| `--wizard` | Ask the questions even when stdin is not a terminal (answers piped in). | Asked only in a terminal. |
+| `--non-interactive` | Never ask; a missing required value (storage class, bot URL, a Secret) is an error. | |
+| `--yes` | Apply without the `Apply? [y/N]` question. | Asked in a terminal. |
 | `--platform P` | `openshift` or `kubernetes`. | Detected. |
 | `--ingress-host HOST` | Kubernetes: Ingress for Grafana (TLS secret `grafana-ingress-tls`). | Printed `kubectl port-forward`. |
 | `--registry REG` | Rewrites image names to `REG`; digests stay. | Public names (or your ImageDigestMirrorSet). |
 | `--storage-class SC` | Storage class for both volumes. | Cluster default. |
-| `--alertmanager HOST:PORT` | Alertmanager for Prometheus A and B. | Alerts go nowhere. |
+| `--alertmanager LIST` | Alertmanagers for Prometheus A and B, comma-separated: `HOST:PORT` and/or `openshift` (built-in, [below](#openshift-built-in-alertmanager)). Grafana gets a data source for the first `HOST:PORT`. | Alerts go nowhere. |
 | `--with-profiling` | [DCGM profiling overlay](#dcgm-profiling-recommended). | Busy falls back to `degraded="true"`. |
 | `--with-backup` | [Backup overlay](#back-up-prometheus-b). | No snapshots of Prometheus B. |
 | `--dry-run` | Render only. | |
@@ -297,6 +310,42 @@ It detects the platform, GPU Operator, Kueue, MaaS (Kuadrant and its gateway) an
 Grafana URL. On OpenShift, oauth-proxy and `oc` come from the cluster's release image streams
 (`openshift/oauth-proxy:v4.4`, `openshift/cli:latest`): they match the OpenShift version and are mirrored with the
 release, so they need no copy. Re-running is safe, but use the same flags or the overlays you left out are not updated.
+
+### The wizard
+
+In a terminal, without `--config` or `--non-interactive`, `install.sh` first detects what is around it, read-only:
+the OpenShift version (warns if not 4.20.x), the built-in Alertmanager and Thanos querier, the GPU Operator, Kueue,
+LokiStack, MaaS, LiteLLM (namespace and in-cluster URL), Mattermost, the default storage class and the
+VolumeSnapshotClass. Then it asks one question per setting, the detected value in brackets: `[Enter]` keeps it, `-`
+clears it, an answer that does not match the regex is asked again.
+
+| Setting (`site.env`) | Asked | Regex |
+| --- | --- | --- |
+| `PLATFORM` | always | `^(openshift\|kubernetes)$` |
+| `INGRESS_HOST` | kubernetes | `^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$` |
+| `REGISTRY` | always | `host[:port][/path]`: `^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?(/[A-Za-z0-9._-]+)*$` |
+| `STORAGE_CLASS` | unless the volumes exist (immutable) | `^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$` |
+| `ALERTMANAGER` | always (default `openshift` when found) | `openshift` and/or `HOST:PORT`, comma-separated |
+| `REMOTE_WRITE_URLS`, `REMOTE_WRITE_SECRET` | always; the Secret only with a URL | `^https?://...`, comma-separated; Secret: Kubernetes name |
+| `LITELLM_NAMESPACE` | always | `^[a-z0-9]([-a-z0-9]*[a-z0-9])?$` |
+| `GPU_OPERATOR_NAMESPACE`, `KUEUE_NAMESPACE` | only when not found | Kubernetes name |
+| `BACKUP`, `PROFILING` | always (profiling: warns that it patches the ClusterPolicy) | `y` or `n` |
+| `BOT`, then `BOT_NAMESPACE`, `BOT_LITELLM_URL`, `BOT_CHAT_MODEL`, `BOT_SECRET` | always; the rest with `BOT=y` | `y/n`; name; `^https?://...`; model name; name |
+
+It never asks for a password or key: only the names of Secrets that already exist. It checks them and says which key
+is missing: `REMOTE_WRITE_SECRET` in `ai-infra-monitoring` needs `token` (bearer) or `username` and `password`, and
+`ca.crt` is used when present; `BOT_SECRET` needs `litellm-key` and `slash-token` (and `chat-key` with a chat model,
+[docs/addons.md](addons.md)). Then it writes, next to `install.sh`:
+
+- `site.env` (mode 600): `KEY=value` with a comment per setting. `--config site.env` reads it back: parsed, never
+  sourced, every value checked against its regex. A wizard run with an existing `site.env` takes it as defaults.
+- `values-site.yaml`: the same settings for the [ai-platform chart](#one-place-the-ai-platform-chart), for
+  `helm install aid charts/ai-platform -n ai-infra-monitoring -f values-site.yaml` or the Argo CD Application.
+
+A summary table shows detected against chosen values, and nothing is applied before `Apply? [y/N]` (`--yes` skips it).
+With `BOT=y` the bot comes from `charts/ai-platform-addons` (`helm template` and `oc apply`, no Helm release); add
+`llm-budget-bot.<BOT_NAMESPACE>.svc` to Mattermost's `AllowedUntrustedInternalConnections`. Without a terminal and
+without `--wizard`, nothing is asked and `install.sh` behaves as before.
 
 At the end it lists namespaces that run GPU pods without a `client` label, each with a
 `label namespace <ns> client=<team>` command. It never labels anything itself.
@@ -313,7 +362,7 @@ release namespace (`-n`). The chart also creates Secret `loki-token` (long-lived
 | `gpuOperatorNamespace` | `nvidia-gpu-operator` | Namespace of the dcgm-exporter (upstream: usually `gpu-operator`). |
 | `kueue.namespace` | `openshift-kueue-operator` | Kueue controller namespace; `kueue.enabled=false` drops its scrape job. |
 | `litellm.namespace` | `litellm` | LiteLLM gateway namespace. Key: Secret `litellm-metrics-token` ([operations.md](operations.md#litellm-gateway)). |
-| `alertmanager` | empty | Alertmanager `HOST:PORT`. |
+| `alertmanager` | empty | Like `--alertmanager`: `HOST:PORT` and/or `openshift`, comma-separated (escape the comma in `--set`). |
 | `maas.gateway` | empty | MaaS gateway `namespace/name`; empty = found at install (`maas-default-gateway`, else a Gateway named `*maas*`). |
 | `releaseImages` | `true` | OpenShift: oauth-proxy and `oc` from the cluster's release image streams (as `install.sh`). |
 | `global.imageRegistry` | empty | Replaces the registry of every image ([Air-gapped](#air-gapped)). |
@@ -321,6 +370,44 @@ release namespace (`-n`). The chart also creates Secret `loki-token` (long-lived
 | `storageClass` | empty | Storage class of the Prometheus volumes; empty = the cluster default. |
 | `loki.url`, `loki.appUrl` | `logging-loki` gateway in `openshift-logging` | LokiStack gateway URLs (infrastructure and application tenants). |
 | `kueue.apiVersion` | `v1beta2` | Version of `kueue.x-k8s.io` your cluster serves (`oc api-versions \| grep kueue`). |
+| `global.platform` | empty | Wins over `platform` (set once in the umbrella chart). |
+| `namespace.create`, `namespace.labels` | `false`, `{}` | Create the release namespace (do not also pass `--create-namespace`). |
+| `remoteWrite.agg`, `remoteWrite.raw` | `[]` | Extra `remote_write` entries (Prometheus format) for B (long-term GPU-hours) and A (after its write to B). |
+| `remoteWrite.secrets` | `[]` | Secrets in the release namespace mounted in both Prometheus at `/etc/prometheus/remote-write/<name>/` (for `basic_auth.password_file`, `tls_config`). |
+| `openshift.scc.create` | `false` | SCC `<ns>-restricted` (restricted-v2 fields) bound to the namespace's ServiceAccounts. Only when `restricted-v2` is not available to them. |
+
+## One place: the ai-platform chart
+
+`charts/ai-platform` installs everything from one `values.yaml`: the namespaces, ServiceAccounts, RBAC, the optional
+SCC, remote write, Prometheus A and B, Grafana with its data sources, kube-state-metrics, backup, alerting, and
+the add-ons. Production defaults: the monitoring stack and the `/llm` Mattermost bot (LiteLLM and Mattermost already
+run). `values-sandbox.yaml` adds LiteLLM, Mattermost, the simulators and the lifecycle demo.
+
+```bash
+helm dependency build charts/ai-platform          # file:// dependencies, works offline
+helm install aip charts/ai-platform -n ai-infra-monitoring \
+  --set ai-infra-dashboard.litellm.namespace=<litellm-ns> --set addons.bot.litellmUrl=http://litellm.<litellm-ns>.svc:4000
+```
+
+- Before: Secret `llm-budget-bot` (keys `litellm-key`, `slash-token`, `chat-key`) in `llm-budget-bot`, and Secret
+  `litellm-metrics-token` (key `token`) in the release namespace. A LiteLLM in another cluster cannot be scraped
+  this way: point `addons.bot.litellmUrl` at it and scrape it from that cluster.
+- Argo CD (and `helm template`): set `ai-infra-dashboard.releaseImages=false` and `ai-infra-dashboard.maas.gateway`
+  (no cluster lookups there), and create the Secrets above outside Git.
+- Values: `global.platform`, `global.imageRegistry`, `global.imagePullSecrets` once; then `ai-infra-dashboard.*`
+  ([Helm values](#helm-values)) and `addons.*` ([addons.md](addons.md)).
+
+ServiceAccounts and RBAC the monitoring stack creates:
+
+| ServiceAccount | Access |
+| --- | --- |
+| `prometheus` | ClusterRole `<ns>-prometheus`: discover and scrape pods, endpoints, services cluster-wide. With `alertmanager: openshift`: Role `monitoring-alertmanager-edit` in `openshift-monitoring`. |
+| `kube-state-metrics` | ClusterRole `<ns>-kube-state-metrics`: list and watch the objects it exports (OpenShift AI, KServe, Ray, Kueue CRs). |
+| `grafana` | OpenShift: ClusterRole `<ns>-grafana-auth` (oauth-proxy: token and access reviews), `cluster-monitoring-view`, Role `monitoring-alertmanager-view` in `openshift-monitoring`. |
+| `loki-reader` | ClusterRole `<ns>-loki-reader`: read the LokiStack tenants (`get` on `loki.grafana.com`). |
+| `metrics-reader` | ClusterRole `<ns>-metrics-reader`: `GET /metrics` only (token for the llm-d scheduler pods). |
+
+Optional SCC (`openshift.scc.create`): `<ns>-restricted`, bound to every ServiceAccount of the namespace.
 
 ## Manual install
 
@@ -415,24 +502,14 @@ the GitHub links). `docs/runbooks.md` is also in the tarball.
 
 ### OpenShift built-in Alertmanager
 
-`alertmanager-main` answers only on HTTPS (`:9094`). Checked only up to the 401. It needs a RoleBinding in a
-namespace that is not yours, shares its routes with our alerts, and the inhibit rules need editing its secret.
+`--alertmanager openshift` (Helm: `alertmanager: openshift`) sends from both Prometheus to `alertmanager-main` on
+`:9094` (HTTPS), with a projected token of ServiceAccount `prometheus` (rotated by the kubelet, re-read by
+Prometheus) and the service CA, mounted at `/var/run/secrets/openshift-alertmanager`. It adds RoleBinding `ai-infra-monitoring-prometheus-alertmanager-edit` (Role `monitoring-alertmanager-edit`)
+in `openshift-monitoring`. Our alerts then share the platform's routes; inhibit rules mean editing its Secret
+`alertmanager-main`. To keep your own Alertmanager too: `--alertmanager openshift,alertmanager:9093`.
 
-1. As cluster-admin: `oc -n openshift-monitoring create rolebinding ai-infra-alertmanager --role=monitoring-alertmanager-edit --serviceaccount=ai-infra-monitoring:prometheus`.
-2. In both Prometheus configs (token and service CA are already mounted):
-
-```yaml
-alerting:
-  alertmanagers:
-    - scheme: https
-      authorization:
-        credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
-      tls_config:
-        ca_file: /var/run/secrets/kubernetes.io/serviceaccount/service-ca.crt
-        server_name: alertmanager-main.openshift-monitoring.svc
-      static_configs:
-        - targets: [alertmanager-main.openshift-monitoring.svc:9094]
-```
+Check: `oc -n ai-infra-monitoring exec prometheus-raw-0 -c prometheus -- wget -qO- localhost:9090/api/v1/alertmanagers`
+lists both under `activeAlertmanagers`. In Grafana, Alerting > Alert rules > data source `alertmanager` shows them.
 
 ## Overlays
 
@@ -466,6 +543,19 @@ oc -n ai-infra-monitoring get volumesnapshot -l app.kubernetes.io/managed-by=pro
 Restore and re-sync: [operations.md](operations.md#back-up-and-restore-prometheus-b).
 
 ## Grafana
+
+Data sources (all provisioned, read-only):
+
+| UID | What | Platform |
+| --- | --- | --- |
+| `prometheus-raw` (default), `prometheus-agg` | Prometheus A and B. | Both |
+| `loki`, `loki-application` | LokiStack gateway, token Secret `loki-token` ([Loki token](#loki-token)). | Both |
+| `openshift-monitoring` | Platform metrics via Thanos Querier `:9091`. ClusterRoleBinding to `cluster-monitoring-view`. | OpenShift |
+| `alertmanager` | Built-in `alertmanager-main` `:9094` (alerts and silences, read-only). RoleBinding to `monitoring-alertmanager-view` in `openshift-monitoring`. | OpenShift |
+| `alertmanager-external` (OpenShift), `alertmanager` (Kubernetes) | The first `HOST:PORT` of `--alertmanager`. | When set |
+
+OpenShift data sources use the token in Secret `grafana-token` (a long-lived token of ServiceAccount `grafana`) and
+the service CA at `/etc/grafana/service-ca`.
 
 - URL: `oc -n ai-infra-monitoring get route grafana` (OpenShift), or printed by `install.sh`.
 - OpenShift sign-in: your login. Anyone who can `get` the `grafana` service in `ai-infra-monitoring` gets in (for

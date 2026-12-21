@@ -3,4 +3,5 @@ kind: Kustomization
 resources:
   - namespace.yaml
   - llminferenceservice.yaml
+  - llminferenceservice-7b.yaml
   - networkpolicy.yaml

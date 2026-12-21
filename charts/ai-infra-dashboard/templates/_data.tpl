@@ -3,6 +3,185 @@
   KEEP: "14"
   SNAPSHOT_CLASS: {{ required "backup.snapshotClass is required with backup.enabled (kubectl get volumesnapshotclass)" $.Values.backup.snapshotClass }}
 {{- end }}
+{{- define "aid.data.grafana-provisioning-openshift" }}
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: ai-infra-dashboard
+        folder: GPU usage
+        folderUid: gpu-usage
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /etc/grafana/dashboards
+  datasources.yaml: |
+    # Grafana data sources. ${...} values come from the grafana container environment (params.env, Secret loki-token).
+    apiVersion: 1
+    datasources:
+      - name: prometheus-raw
+        uid: prometheus-raw
+        type: prometheus
+        access: proxy
+        url: http://prometheus-raw:9090
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 30s
+      - name: prometheus-agg
+        uid: prometheus-agg
+        type: prometheus
+        access: proxy
+        url: http://prometheus-agg:9090
+        editable: false
+        jsonData:
+          timeInterval: 30s
+      - name: loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: ${LOKI_URL}
+        editable: false
+        jsonData:
+          # The OpenShift service CA signs the in-cluster LokiStack gateway; for another Loki, change this block.
+          tlsAuthWithCACert: true
+          httpHeaderName1: X-Scope-OrgID
+          httpHeaderName2: Authorization
+        secureJsonData:
+          tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
+          httpHeaderValue1: ${LOKI_TENANT}
+          httpHeaderValue2: Bearer ${LOKI_TOKEN}
+      # LokiStack serves each tenant on its own path, so the application tenant (vLLM, operators outside
+      # openshift-*) needs its own data source. Same token.
+      - name: loki-application
+        uid: loki-application
+        type: loki
+        access: proxy
+        url: ${LOKI_APP_URL}
+        editable: false
+        jsonData:
+          tlsAuthWithCACert: true
+          httpHeaderName1: X-Scope-OrgID
+          httpHeaderName2: Authorization
+        secureJsonData:
+          tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
+          httpHeaderValue1: ${LOKI_APP_TENANT}
+          httpHeaderValue2: Bearer ${LOKI_TOKEN}
+      # OpenShift only (tests/check-manifests.sh skips from here to the PARAM line): platform metrics through Thanos
+      # Querier (cluster-monitoring-view) and the built-in Alertmanager (monitoring-alertmanager-view), grafana token.
+      - name: openshift-monitoring
+        uid: openshift-monitoring
+        type: prometheus
+        access: proxy
+        url: https://thanos-querier.openshift-monitoring.svc:9091
+        editable: false
+        jsonData:
+          timeInterval: 30s
+          tlsAuthWithCACert: true
+          httpHeaderName1: Authorization
+        secureJsonData:
+          tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
+          httpHeaderValue1: Bearer ${GRAFANA_TOKEN}
+      - name: alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: https://alertmanager-main.openshift-monitoring.svc:9094
+        editable: false
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
+          tlsAuthWithCACert: true
+          httpHeaderName1: Authorization
+        secureJsonData:
+          tlsCACert: $__file{/etc/grafana/service-ca/service-ca.crt}
+          httpHeaderValue1: Bearer ${GRAFANA_TOKEN}
+      # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.
+{{- with include "aid.amTargets" $ | splitList ", " | first }}
+      - name: alertmanager-external
+        uid: alertmanager-external
+        type: alertmanager
+        access: proxy
+        url: http://{{ . }}
+        editable: false
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
+{{- end }}
+{{- end }}
+{{- define "aid.data.grafana-provisioning-kubernetes" }}
+  dashboards.yaml: |
+    apiVersion: 1
+    providers:
+      - name: ai-infra-dashboard
+        folder: GPU usage
+        folderUid: gpu-usage
+        type: file
+        disableDeletion: true
+        allowUiUpdates: false
+        options:
+          path: /etc/grafana/dashboards
+  datasources.yaml: |
+    # Grafana data sources. ${...} values come from the grafana container environment (params.env, Secret loki-token).
+    apiVersion: 1
+    datasources:
+      - name: prometheus-raw
+        uid: prometheus-raw
+        type: prometheus
+        access: proxy
+        url: http://prometheus-raw:9090
+        isDefault: true
+        editable: false
+        jsonData:
+          timeInterval: 30s
+      - name: prometheus-agg
+        uid: prometheus-agg
+        type: prometheus
+        access: proxy
+        url: http://prometheus-agg:9090
+        editable: false
+        jsonData:
+          timeInterval: 30s
+      - name: loki
+        uid: loki
+        type: loki
+        access: proxy
+        url: ${LOKI_URL}
+        editable: false
+        jsonData:
+          # HTTPS Loki: the system CAs verify it (the OpenShift overlay adds the service CA). Plain http works too.
+          httpHeaderName1: X-Scope-OrgID
+          httpHeaderName2: Authorization
+        secureJsonData:
+          httpHeaderValue1: ${LOKI_TENANT}
+          httpHeaderValue2: Bearer ${LOKI_TOKEN}
+      # LokiStack serves each tenant on its own path, so the application tenant (vLLM, operators outside
+      # openshift-*) needs its own data source. Same token.
+      - name: loki-application
+        uid: loki-application
+        type: loki
+        access: proxy
+        url: ${LOKI_APP_URL}
+        editable: false
+        jsonData:
+          httpHeaderName1: X-Scope-OrgID
+          httpHeaderName2: Authorization
+        secureJsonData:
+          httpHeaderValue1: ${LOKI_APP_TENANT}
+          httpHeaderValue2: Bearer ${LOKI_TOKEN}
+      # PARAM external Alertmanager: install.sh --alertmanager HOST:PORT (Helm: alertmanager) adds it here.
+{{- with include "aid.amTargets" $ | splitList ", " | first }}
+      - name: alertmanager
+        uid: alertmanager
+        type: alertmanager
+        access: proxy
+        url: http://{{ . }}
+        editable: false
+        jsonData:
+          implementation: prometheus
+          handleGrafanaManagedAlerts: false
+{{- end }}
+{{- end }}
 {{- define "aid.data.ksm-crs" }}
   crs.yaml: |
     # kube-state-metrics CustomResourceState: state of custom resources that no exporter publishes.
@@ -155,7 +334,18 @@
         # PARAM Alertmanager address: keep this block equal to the one in prometheus-raw.yml
         # (tests/check-manifests.sh fails if they differ).
         - static_configs:
-            - targets: [{{ $.Values.alertmanager }}]
+            - targets: [{{ include "aid.amTargets" $ }}]
+{{- if include "aid.amOpenShift" $ }}
+        # OpenShift built-in Alertmanager: token and service CA from statefulset-patch.yaml.
+        - scheme: https
+          authorization: {credentials_file: /var/run/secrets/openshift-alertmanager/token}
+          tls_config: {ca_file: /var/run/secrets/openshift-alertmanager/service-ca.crt}
+          static_configs:
+            - targets: [alertmanager-main.openshift-monitoring.svc:9094]
+{{- end }}
+{{- with $.Values.remoteWrite.agg }}
+
+    remote_write:{{ toYaml . | nindent 6 }}{{- end }}
 
     scrape_configs:
       - job_name: prometheus-agg
@@ -179,7 +369,15 @@
         # Example: targets: [alertmanager:9093] (Alertmanager in this namespace); see docs/install.md, "Alertmanager", for TLS and token options.
         # Set the same block in prometheus-agg.yml (B sends FinalizedHourMissingInAgg); tests/check-manifests.sh compares them.
         - static_configs:
-            - targets: [{{ $.Values.alertmanager }}]
+            - targets: [{{ include "aid.amTargets" $ }}]
+{{- if include "aid.amOpenShift" $ }}
+        # OpenShift built-in Alertmanager: token and service CA from statefulset-patch.yaml.
+        - scheme: https
+          authorization: {credentials_file: /var/run/secrets/openshift-alertmanager/token}
+          tls_config: {ca_file: /var/run/secrets/openshift-alertmanager/service-ca.crt}
+          static_configs:
+            - targets: [alertmanager-main.openshift-monitoring.svc:9094]
+{{- end }}
 
     remote_write:
       - url: http://prometheus-agg:9090/api/v1/write
@@ -188,6 +386,7 @@
           - source_labels: [__name__]
             regex: client:.*_v[12]:1h
             action: keep
+{{- with $.Values.remoteWrite.raw }}{{ toYaml . | nindent 6 }}{{- end }}
 
     scrape_configs:
       - job_name: prometheus-raw

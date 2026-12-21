@@ -35,7 +35,7 @@ chart:
 	@python3 -I tools/gen-chart.py && echo "regenerated charts/ai-infra-dashboard and examples/airgap/imageset-config.yaml"
 
 test-chart:
-	@bash tests/check-chart.sh
+	@bash tests/check-chart.sh && bash tests/check-addons-chart.sh
 
 test-dashboards:
 	@set -e; files=$$(ls dashboards/*.json 2>/dev/null || true); \

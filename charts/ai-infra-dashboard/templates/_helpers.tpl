@@ -1,3 +1,18 @@
+{{/* openshift or kubernetes: global.platform (set once in the ai-platform umbrella chart) wins over platform. */}}
+{{- define "aid.platform" -}}
+{{- (.Values.global).platform | default .Values.platform }}
+{{- end }}
+
+{{/* alertmanager without "openshift": the HOST:PORT entries, ", "-separated (empty if none). */}}
+{{- define "aid.amTargets" -}}
+{{- without (splitList "," (.Values.alertmanager | nospace)) "openshift" "" | join ", " }}
+{{- end }}
+
+{{/* "true" (else empty) when alertmanager lists openshift, the built-in alertmanager-main, on OpenShift. */}}
+{{- define "aid.amOpenShift" -}}
+{{- if and (eq (include "aid.platform" .) "openshift") (has "openshift" (splitList "," (.Values.alertmanager | nospace))) }}true{{ end }}
+{{- end }}
+
 {{/* Image reference from (list $ .Values.images.<key>): global.imageRegistry replaces the registry host
      (REG/<path without the source registry>, as install.sh --registry and oc-mirror); tag and digest stay. */}}
 {{- define "aid.image" -}}
@@ -13,7 +28,7 @@
      (already mirrored with the cluster) wins over the pinned one. lookup is empty in helm template. */}}
 {{- define "aid.releaseImage" -}}
 {{- $root := index . 0 }}
-{{- if and (gt (len .) 2) $root.Values.releaseImages (eq $root.Values.platform "openshift") ($root.Capabilities.APIVersions.Has "image.openshift.io/v1/ImageStreamTag") }}
+{{- if and (gt (len .) 2) $root.Values.releaseImages (eq (include "aid.platform" $root) "openshift") ($root.Capabilities.APIVersions.Has "image.openshift.io/v1/ImageStreamTag") }}
 {{- $ref := dig "image" "dockerImageReference" "" (lookup "image.openshift.io/v1" "ImageStreamTag" "openshift" (index . 2)) }}
 {{- if contains "@sha256:" $ref }}{{ $ref }}{{ end }}
 {{- end }}

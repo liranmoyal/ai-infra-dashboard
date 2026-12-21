@@ -1,0 +1,11 @@
+# OpenShift: Prometheus A and B also send alerts to the built-in Alertmanager (alertmanager-main).
+# install.sh --alertmanager openshift[,HOST:PORT] adds this component and inserts alerting.yml into both Prometheus
+# configs; the Helm chart does the same for alertmanager: openshift. A component, so it can patch the StatefulSets;
+# no namespace field: the RoleBinding lives in openshift-monitoring.
+apiVersion: kustomize.config.k8s.io/v1alpha1
+kind: Component
+resources:
+  - rolebinding.yaml
+patches:
+  - path: statefulset-patch.yaml
+    target: {kind: StatefulSet, name: prometheus-(raw|agg)}

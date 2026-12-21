@@ -1,0 +1,53 @@
+{{- /* Hand-written: a restricted SCC (same rules as OpenShift's restricted-v2) for every service account of the
+     release namespace, for clusters where restricted-v2 is not usable by default (values openshift.scc.create). */}}
+{{- if and .Values.openshift.scc.create (eq (include "aid.platform" .) "openshift") }}
+{{- $name := printf "%s-restricted" .Release.Namespace }}
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: {{ $name }}
+allowHostDirVolumePlugin: false
+allowHostIPC: false
+allowHostNetwork: false
+allowHostPID: false
+allowHostPorts: false
+allowPrivilegeEscalation: false
+allowPrivilegedContainer: false
+allowedCapabilities: [NET_BIND_SERVICE]
+defaultAddCapabilities: null
+fsGroup: {type: MustRunAs}
+priority: null
+readOnlyRootFilesystem: false
+requiredDropCapabilities: [ALL]
+runAsUser: {type: MustRunAsRange}
+seLinuxContext: {type: MustRunAs}
+seccompProfiles: [runtime/default]
+supplementalGroups: {type: RunAsAny}
+users: []
+groups: []
+volumes: [configMap, csi, downwardAPI, emptyDir, ephemeral, persistentVolumeClaim, projected, secret]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ $name }}-scc
+rules:
+  - apiGroups: [security.openshift.io]
+    resources: [securitycontextconstraints]
+    resourceNames: [{{ $name }}]
+    verbs: [use]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ $name }}-scc
+  namespace: {{ .Release.Namespace }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ $name }}-scc
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: Group
+    name: system:serviceaccounts:{{ .Release.Namespace }}
+{{- end }}
