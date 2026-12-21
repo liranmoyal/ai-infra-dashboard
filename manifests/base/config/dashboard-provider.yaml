@@ -2,6 +2,7 @@ apiVersion: 1
 providers:
   - name: ai-infra-dashboard
     folder: GPU usage
+    folderUid: gpu-usage
     type: file
     disableDeletion: true
     allowUiUpdates: false

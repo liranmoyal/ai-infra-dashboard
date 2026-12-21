@@ -12232,6 +12232,7 @@ data:
     providers:
       - name: ai-infra-dashboard
         folder: GPU usage
+        folderUid: gpu-usage
         type: file
         disableDeletion: true
         allowUiUpdates: false
@@ -12293,7 +12294,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: grafana-provisioning-8hdkchh7m4
+  name: grafana-provisioning-kb5d4c29hm
   namespace: {{ $.Release.Namespace }}
 {{- end }}
 {{- if (eq $.Values.platform "kubernetes") }}
@@ -12305,6 +12306,7 @@ data:
     providers:
       - name: ai-infra-dashboard
         folder: GPU usage
+        folderUid: gpu-usage
         type: file
         disableDeletion: true
         allowUiUpdates: false
@@ -12362,7 +12364,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: grafana-provisioning-5d4k8668hm
+  name: grafana-provisioning-d9b7gdk674
   namespace: {{ $.Release.Namespace }}
 {{- end }}
 ---
@@ -15834,7 +15836,7 @@ spec:
             path: datasources/datasources.yaml
           - key: dashboards.yaml
             path: dashboards/dashboards.yaml
-          name: grafana-provisioning-8hdkchh7m4
+          name: grafana-provisioning-kb5d4c29hm
         name: provisioning
       - configMap:
           name: grafana-dashboards-dd9kfhh452
@@ -15968,7 +15970,7 @@ spec:
             path: datasources/datasources.yaml
           - key: dashboards.yaml
             path: dashboards/dashboards.yaml
-          name: grafana-provisioning-5d4k8668hm
+          name: grafana-provisioning-d9b7gdk674
         name: provisioning
       - configMap:
           name: grafana-dashboards-dd9kfhh452
