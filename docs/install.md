@@ -31,10 +31,11 @@ cd ai-infra-dashboard-<version> && tools/images.sh load ../images <REG>     # ch
 
 The [wizard](#the-wizard) asks only what it could not find or what is a site choice. Next time, or from a script:
 `./install.sh --config site.env --yes`. The flags still work as before:
-`./install.sh --registry <REG> --with-profiling --with-backup --alertmanager openshift --non-interactive`.
+`./install.sh --registry <REG> --with-profiling --with-backup --non-interactive`.
 
-`--alertmanager openshift` sends to the built-in Alertmanager; add your own as `openshift,<host:port>`.
-Drop what you do not have: `--alertmanager` (alerts then go nowhere), `--with-backup` (needs a VolumeSnapshotClass),
+Alerts go to the built-in Alertmanager on its own, nothing to type. Another one too: `--alertmanager openshift,<host>`
+(port 9093 by default; also `NAMESPACE/SERVICE` or a URL). `--alertmanager none` turns alerts off.
+Drop what you do not have: `--with-backup` (needs a VolumeSnapshotClass),
 `--with-profiling` (restarts the DCGM exporter; it stops if the ClusterPolicy already has its own metrics ConfigMap).
 The end prints the Grafana URL and one `label namespace` command per GPU namespace without a `client` label.
 
@@ -108,7 +109,7 @@ The backup image (`ose-cli`, `registry.redhat.io`) needs a pull secret or `--reg
 ### OpenShift with install.sh
 
 ```bash
-./install.sh --registry registry.internal.example:5000 --alertmanager <host:port>
+./install.sh --registry registry.internal.example:5000
 ```
 
 Flags: [install.sh](#installsh). Recommended: `--with-profiling` ([DCGM profiling](#dcgm-profiling-recommended)) and
@@ -118,7 +119,7 @@ Flags: [install.sh](#installsh). Recommended: `--with-profiling` ([DCGM profilin
 
 ```bash
 helm install aid ai-infra-dashboard-<chart-version>.tgz -n ai-infra-monitoring --create-namespace \
-  --set alertmanager=<host:port>          # optional: --set backup.enabled=true --set backup.snapshotClass=<class>
+  # optional: --set alertmanager=<host> (default on OpenShift: the built-in one); --set backup.enabled=true --set backup.snapshotClass=<class>
 ```
 
 The output lists post-install checks to paste. Helm detects nothing, so check these values first (`install.sh`
@@ -287,7 +288,7 @@ Helm: `helm uninstall aid -n ai-infra-monitoring` keeps the Prometheus volumes a
 ```bash
 ./install.sh [--config site.env | --wizard] [--non-interactive] [--yes] \
              [--platform openshift|kubernetes] [--ingress-host HOST] [--registry REG] [--storage-class SC] \
-             [--alertmanager openshift|HOST:PORT[,...]] [--with-profiling] [--with-backup] [--dry-run]
+             [--alertmanager LIST|none] [--with-profiling] [--with-backup] [--dry-run]
 ```
 
 | Flag | Effect | Without it |
@@ -300,7 +301,7 @@ Helm: `helm uninstall aid -n ai-infra-monitoring` keeps the Prometheus volumes a
 | `--ingress-host HOST` | Kubernetes: Ingress for Grafana (TLS secret `grafana-ingress-tls`). | Printed `kubectl port-forward`. |
 | `--registry REG` | Rewrites image names to `REG`; digests stay. | Public names (or your ImageDigestMirrorSet). |
 | `--storage-class SC` | Storage class for both volumes. | Cluster default. |
-| `--alertmanager LIST` | Alertmanagers for Prometheus A and B, comma-separated: `HOST:PORT` and/or `openshift` (built-in, [below](#openshift-built-in-alertmanager)). Grafana gets a data source for the first `HOST:PORT`. | Alerts go nowhere. |
+| `--alertmanager LIST` | Alertmanagers for Prometheus A and B, comma-separated. Default: on OpenShift the built-in one (`openshift`, [below](#openshift-built-in-alertmanager)), on Kubernetes none; `none` turns alerts off. Entries: `openshift`, `HOST` (port 9093), `HOST:PORT`, `NAMESPACE/SERVICE[:PORT]`, `http://HOST[:PORT]`. Grafana gets a data source for the first one that is not `openshift`. |
 | `--with-profiling` | [DCGM profiling overlay](#dcgm-profiling-recommended). | Busy falls back to `degraded="true"`. |
 | `--with-backup` | [Backup overlay](#back-up-prometheus-b). | No snapshots of Prometheus B. |
 | `--dry-run` | Render only. | |
@@ -362,7 +363,7 @@ release namespace (`-n`). The chart also creates Secret `loki-token` (long-lived
 | `gpuOperatorNamespace` | `nvidia-gpu-operator` | Namespace of the dcgm-exporter (upstream: usually `gpu-operator`). |
 | `kueue.namespace` | `openshift-kueue-operator` | Kueue controller namespace; `kueue.enabled=false` drops its scrape job. |
 | `litellm.namespace` | `litellm` | LiteLLM gateway namespace. Key: Secret `litellm-metrics-token` ([operations.md](operations.md#litellm-gateway)). |
-| `alertmanager` | empty | Like `--alertmanager`: `HOST:PORT` and/or `openshift`, comma-separated (escape the comma in `--set`). |
+| `alertmanager` | empty | Like `--alertmanager`. Empty = the built-in one on OpenShift, none on Kubernetes; `none` = off; else `openshift`, `HOST` (port 9093), `HOST:PORT`, `NAMESPACE/SERVICE[:PORT]` or `http://HOST[:PORT]`, comma-separated (escape the comma in `--set`). |
 | `maas.gateway` | empty | MaaS gateway `namespace/name`; empty = found at install (`maas-default-gateway`, else a Gateway named `*maas*`). |
 | `releaseImages` | `true` | OpenShift: oauth-proxy and `oc` from the cluster's release image streams (as `install.sh`). |
 | `global.imageRegistry` | empty | Replaces the registry of every image ([Air-gapped](#air-gapped)). |
@@ -482,7 +483,7 @@ Check against the gateway route (`oc -n openshift-logging get route logging-loki
 
 ## Alertmanager
 
-Prometheus A and B use the same Alertmanager. `--alertmanager HOST:PORT` sets it. By hand, put the same block in
+Prometheus A and B use the same Alertmanager. `--alertmanager HOST` (port 9093 by default) sets it. By hand, put the same block in
 `manifests/base/config/prometheus-raw.yml` and `prometheus-agg.yml`:
 
 ```yaml
@@ -502,11 +503,12 @@ the GitHub links). `docs/runbooks.md` is also in the tarball.
 
 ### OpenShift built-in Alertmanager
 
-`--alertmanager openshift` (Helm: `alertmanager: openshift`) sends from both Prometheus to `alertmanager-main` on
+On OpenShift, by default (or `--alertmanager openshift`; Helm: `alertmanager` empty or `openshift`) both Prometheus send to `alertmanager-main` on
 `:9094` (HTTPS), with a projected token of ServiceAccount `prometheus` (rotated by the kubelet, re-read by
 Prometheus) and the service CA, mounted at `/var/run/secrets/openshift-alertmanager`. It adds RoleBinding `ai-infra-monitoring-prometheus-alertmanager-edit` (Role `monitoring-alertmanager-edit`)
 in `openshift-monitoring`. Our alerts then share the platform's routes; inhibit rules mean editing its Secret
-`alertmanager-main`. To keep your own Alertmanager too: `--alertmanager openshift,alertmanager:9093`.
+`alertmanager-main`. To keep your own Alertmanager too: `--alertmanager openshift,alertmanager` (or its `NAMESPACE/SERVICE`; the wizard offers
+Services on port 9093 it finds).
 
 Check: `oc -n ai-infra-monitoring exec prometheus-raw-0 -c prometheus -- wget -qO- localhost:9090/api/v1/alertmanagers`
 lists both under `activeAlertmanagers`. In Grafana, Alerting > Alert rules > data source `alertmanager` shows them.
@@ -552,7 +554,7 @@ Data sources (all provisioned, read-only):
 | `loki`, `loki-application` | LokiStack gateway, token Secret `loki-token` ([Loki token](#loki-token)). | Both |
 | `openshift-monitoring` | Platform metrics via Thanos Querier `:9091`. ClusterRoleBinding to `cluster-monitoring-view`. | OpenShift |
 | `alertmanager` | Built-in `alertmanager-main` `:9094` (alerts and silences, read-only). RoleBinding to `monitoring-alertmanager-view` in `openshift-monitoring`. | OpenShift |
-| `alertmanager-external` (OpenShift), `alertmanager` (Kubernetes) | The first `HOST:PORT` of `--alertmanager`. | When set |
+| `alertmanager-external` (OpenShift), `alertmanager` (Kubernetes) | The first entry of `--alertmanager` that is not `openshift`. | When set |
 
 OpenShift data sources use the token in Secret `grafana-token` (a long-lived token of ServiceAccount `grafana`) and
 the service CA at `/etc/grafana/service-ca`.

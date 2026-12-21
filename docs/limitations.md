@@ -47,5 +47,5 @@ Tested only on a sandbox: OpenShift 4.20 SNO on AWS, GPU Operator 26.7, dcgm-exp
 - **Production LokiStack**: sandbox LokiStack only (Logging and Loki Operator 6.6.3, `1x.demo`, ViaQ, MinIO,
   `examples/loki/`). Run `tools/loki-preflight.sh` first ([install.md](install.md#loki-token)).
 - **XID lines in Loki**: no XID happened. The Xid and PCI address parsers were checked on a sample line only.
-- **Your Alertmanager**: tested with `examples/alertmanager/` and the OpenShift built-in (`--alertmanager openshift`); others only by config.
+- **Your Alertmanager**: tested with `examples/alertmanager/` and the OpenShift built-in (the default on OpenShift); others only by config.
 - **Commands not run**: image mirroring, the Prometheus B restore swap and tar copy, the re-sync from A.

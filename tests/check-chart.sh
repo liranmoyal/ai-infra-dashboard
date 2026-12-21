@@ -50,6 +50,7 @@ print("\n---\n".join(sorted(text.split("\n---\n"))))' >"$1.norm"
 for p in openshift kubernetes; do
   for b in "" backup; do
     set=(--set "platform=$p")
+    [ "$p" = kubernetes ] || set+=(--set alertmanager=none)  # the kustomize overlays send alerts nowhere
     [ -z "$b" ] || set+=(--set backup.enabled=true --set backup.snapshotClass=x)
     helm lint --strict "$chart" "${set[@]}" >"$tmp/lint" 2>&1 || { cat "$tmp/lint" >&2; fail "helm lint $p $b failed"; }
 
@@ -122,6 +123,17 @@ if grep -qE 'alertmanager-main|openshift-monitoring|alertmanager-external' "$tmp
   fail "global.platform=kubernetes still renders OpenShift monitoring pieces"
 fi
 grep -q '^        uid: alertmanager$' "$tmp/opts-k8s.yaml" || fail "Grafana data source alertmanager missing (kubernetes)"
+# alertmanager defaults and forms: empty = the built-in one on OpenShift, none on Kubernetes; none = off;
+# HOST -> HOST:9093, http://HOST:PORT/path -> HOST:PORT, NAMESPACE/SERVICE -> SERVICE.NAMESPACE.svc:9093.
+am_targets() { helm template aid "$chart" --set storageClass=x "$@" | grep -oE -- '- targets: \[[^]]+\]$' | grep -vE 'localhost|prometheus-agg|kube-state' | sort -u | paste -sd'|' - || true; }  # Alertmanager targets only
+ocp='- targets: [alertmanager-main.openshift-monitoring.svc:9094]'
+[ "$(am_targets --set platform=openshift)" = "$ocp" ] || fail "alertmanager empty on OpenShift is not the built-in one"
+[ -z "$(am_targets --set platform=openshift --set alertmanager=none)" ] || fail "alertmanager=none still sends"
+[ -z "$(am_targets --set platform=kubernetes)" ] || fail "alertmanager empty on Kubernetes is not none"
+for f in "am.corp=am.corp:9093" "http://am.corp:9095/x=am.corp:9095" "mon/am=am.mon.svc:9093" "mon/am:9094=am.mon.svc:9094"; do
+  [ "$(am_targets --set platform=kubernetes --set "alertmanager=${f%%=*}")" = "- targets: [${f#*=}]" ] ||
+    fail "alertmanager=${f%%=*} does not give ${f#*=}"
+done
 echo "chart: namespace, SCC, remote write, alertmanager and global.platform options render valid configs"
 
 # Umbrella charts/ai-platform, offline (file:// dependencies): production defaults = monitoring stack + /llm bot;

@@ -320,8 +320,9 @@ gpuOperatorNamespace: nvidia-gpu-operator
 litellm: {{namespace: litellm}}
 # MaaS gateway as namespace/name; empty = detect at install (maas-default-gateway, else a Gateway named *maas*).
 maas: {{gateway: ""}}
-# Alertmanagers of Prometheus A and B, comma-separated: HOST:PORT and/or openshift (built-in alertmanager-main,
-# OpenShift only). Empty = rules run, alerts go nowhere. Grafana gets a data source for the first HOST:PORT.
+# Alertmanagers of Prometheus A and B, comma-separated. Empty = on OpenShift the built-in alertmanager-main, on
+# Kubernetes none; "none" = rules run, alerts go nowhere. Others: openshift, HOST (port 9093), HOST:PORT,
+# NAMESPACE/SERVICE[:PORT] or http://HOST[:PORT]. Grafana gets a data source for the first one that is not openshift.
 alertmanager: ""
 
 # Read-only Loki data sources (LokiStack gateway URLs and tenants); the token comes from service account loki-reader.

@@ -21,7 +21,8 @@ ai-infra-dashboard:
   imagePullSecrets: []
   # Empty = the cluster default storage class.
   storageClass: ""
-  # Alertmanager HOST:PORT, e.g. alertmanager:9093.
+  # Alertmanagers. Empty = the built-in one on OpenShift (none on Kubernetes); none = off; or HOST, HOST:PORT,
+  # NAMESPACE/SERVICE or a URL, comma-separated (port 9093 by default).
   alertmanager: ""
   # Namespace of the existing LiteLLM to scrape, in this cluster. Its metrics key goes in Secret
   # litellm-metrics-token (key token) in the release namespace (docs/operations.md, "LiteLLM gateway").

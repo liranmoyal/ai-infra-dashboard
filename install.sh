@@ -2,7 +2,7 @@
 # Install or re-install the whole stack on the cluster `oc` (OpenShift) or `kubectl` (any Kubernetes) points at.
 #
 #   ./install.sh [--config site.env | --wizard] [--non-interactive] [--yes] [--platform openshift|kubernetes] [--ingress-host HOST] [--registry REG] [--storage-class SC]
-#                [--alertmanager openshift|HOST:PORT[,...]] [--with-profiling] [--with-backup] [--dry-run]
+#                [--alertmanager LIST|none] [--with-profiling] [--with-backup] [--dry-run]
 #
 #   --config FILE           settings from FILE (KEY=value, as the wizard writes site.env): no questions; flags win
 #   --wizard                ask the questions even when stdin is not a terminal (answers piped in)
@@ -12,9 +12,10 @@
 #   --ingress-host HOST     kubernetes only: also create an Ingress for Grafana on HOST (default: none, use port-forward)
 #   --registry REG          pull the images from REG (mirrored as REG/<path without the source registry>, see images.txt)
 #   --storage-class SC      storage class of the Prometheus volumes (default: the cluster's default class)
-#   --alertmanager LIST     Alertmanagers that Prometheus A and B send alerts to, comma-separated: HOST:PORT and/or
-#                           openshift (the built-in alertmanager-main). Default: none, alerts go nowhere.
-#                           Grafana gets a data source for the first HOST:PORT (OpenShift always has the built-in one).
+#   --alertmanager LIST     Alertmanagers that Prometheus A and B send alerts to, comma-separated. Default: on OpenShift
+#                           the built-in alertmanager-main (openshift), on Kubernetes none; "none" turns alerts off.
+#                           Entries: openshift, HOST (port 9093), HOST:PORT, NAMESPACE/SERVICE[:PORT], http://HOST[:PORT].
+#                           Grafana gets a data source for the first one that is not openshift (OpenShift always has the built-in one).
 #   --with-profiling        also enable DCGM profiling fields: PATCHES the GPU Operator ClusterPolicy (DCGM exporter restarts)
 #   --with-backup           also install the daily VolumeSnapshot CronJob of Prometheus B (manifests/overlays/agg-backup)
 #   --dry-run               detect and render to stdout, apply nothing
@@ -78,8 +79,24 @@ done
 # Values end up in YAML: allow only plain names.
 [[ -z $REG || $REG =~ ^[A-Za-z0-9.:/_-]+$ ]] || die "--registry '$REG' is not a registry host[/path]"
 [[ -z $SC || $SC =~ ^[a-z0-9.-]+$ ]] || die "--storage-class '$SC' is not a storage class name"
-[[ -z $AM || $AM =~ ^(openshift|[A-Za-z0-9.-]+:[0-9]+)(,(openshift|[A-Za-z0-9.-]+:[0-9]+))*$ ]] ||
-  die "--alertmanager '$AM' is not a comma-separated list of HOST:PORT and openshift"
+[[ -z $AM || $AM =~ ^$AM_RE(,$AM_RE)*$ ]] ||
+  die "--alertmanager '$AM' is not a comma-separated list of openshift, none, HOST[:PORT], NAMESPACE/SERVICE[:PORT], http://HOST[:PORT]"
+# Alertmanager list -> what Prometheus needs: openshift kept, none dropped, the rest HOST:PORT (port 9093 by default).
+# Same rules as the chart's aid.amList.
+am_norm() {
+  local e am=() IFS=,
+  for e in $1; do
+    case $e in
+      '' | none) continue ;;
+      openshift) am+=(openshift); continue ;;
+      http://* | https://*) e=${e#*://}; e=${e%%/*} ;;  # shortcut: the scheme is dropped, Prometheus talks http
+      */*) local svc=${e#*/}; e=${svc%%:*}.${e%%/*}.svc; [[ $svc != *:* ]] || e+=:${svc#*:} ;;
+    esac
+    [[ $e == *:* ]] || e+=:9093
+    am+=("$e")
+  done
+  echo "${am[*]}"
+}
 [[ -z $PLATFORM || $PLATFORM =~ ^(openshift|kubernetes)$ ]] || die "--platform must be openshift or kubernetes"
 [[ -z $ING || $ING =~ ^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$ ]] || die "--ingress-host '$ING' is not a host name"
 REG=${REG%/}
@@ -118,6 +135,11 @@ if [ "$PLATFORM" = openshift ]; then
   if grep -qx service/alertmanager-main <<<"$mon"; then det_ALERTMANAGER=openshift; log "built-in Alertmanager: openshift-monitoring/alertmanager-main (--alertmanager openshift)"; fi
   ! grep -qx service/thanos-querier <<<"$mon" || log "Thanos querier: openshift-monitoring/thanos-querier (Grafana data source of the cluster metrics)"
 fi
+# Other Alertmanagers: Services with port 9093 outside the platform monitoring (the wizard offers them).
+det_AM_EXTRA=$("$C" get svc -A -o jsonpath='{range .items[*]}{.metadata.namespace}/{.metadata.name} {.spec.ports[*].port}{"\n"}{end}' 2>/dev/null |
+  awk '{for (i = 2; i <= NF; i++) if ($i == 9093) { print $1; break }}' |
+  grep -vE '^openshift-(user-workload-)?monitoring/|-operated$' | paste -sd, - || true)
+[ -z "$det_AM_EXTRA" ] || log "other Alertmanagers (port 9093): $det_AM_EXTRA"
 
 det_GPU_OPERATOR_NAMESPACE=$("$C" get pods -A -l app=nvidia-dcgm-exporter --field-selector=status.phase=Running \
   -o jsonpath='{.items[*].metadata.namespace}' | awk '{print $1}')
@@ -175,10 +197,12 @@ det_BACKUP=$([ -n "$has_backup" ] && echo y || echo n)
 
 # --- Settings: wizard, then checks for every source (flags, --config, answers) ---------------------
 if [ -n "$WIZ" ]; then
-  [ -n "$AM" ] || AM=$det_ALERTMANAGER
+  [ -n "$AM" ] || AM=$(printf '%s\n' "${det_ALERTMANAGER:-}" "$det_AM_EXTRA" | grep . | paste -sd, - || true)
   [ -n "$BACKUP" ] || [ -z "$has_backup" ] || BACKUP=1
   site_wizard
 fi
+[ -n "$AM" ] || AM=${det_ALERTMANAGER:-}  # OpenShift: the built-in Alertmanager unless told otherwise (none = off)
+AM=$(am_norm "$AM")
 AM_OCP=""; [[ ,$AM, != *,openshift,* ]] || AM_OCP=1
 AM_EXT=$(tr ',' '\n' <<<"$AM" | grep -vx openshift | paste -sd, - || true)  # the HOST:PORT ones
 [ -z "$ING" ] || [ "$PLATFORM" = kubernetes ] || die "--ingress-host is for --platform kubernetes; OpenShift gets the Route"

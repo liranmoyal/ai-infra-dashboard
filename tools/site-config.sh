@@ -9,13 +9,17 @@ LITELLM_NAMESPACE GPU_OPERATOR_NAMESPACE KUEUE_NAMESPACE BACKUP PROFILING BOT BO
 BOT_SECRET BOT_CHAT_MODEL"
 
 url_re='https?://[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?(/[A-Za-z0-9._~%/?=&:-]*)?'
+
+# an Alertmanager: openshift, none, http(s)://HOST[:PORT][/path], NAMESPACE/SERVICE[:PORT] or HOST[:PORT]
+
+AM_RE='(openshift|none|https?://[A-Za-z0-9.-]+(:[0-9]+)?(/[A-Za-z0-9._/-]*)?|[a-z0-9]([-a-z0-9]*[a-z0-9])?/[a-z0-9]([-a-z0-9.]*[a-z0-9])?(:[0-9]+)?|[A-Za-z0-9.-]+(:[0-9]+)?)'
 site_re() {
   case $1 in
     PLATFORM) echo '^(openshift|kubernetes)$' ;;
     INGRESS_HOST) echo '^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$' ;;
     REGISTRY) echo '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]+)?(/[A-Za-z0-9._-]+)*$' ;;
     STORAGE_CLASS) echo '^[a-z0-9]([-a-z0-9.]*[a-z0-9])?$' ;;
-    ALERTMANAGER) echo '^(openshift|[A-Za-z0-9.-]+:[0-9]+)(,(openshift|[A-Za-z0-9.-]+:[0-9]+))*$' ;;
+    ALERTMANAGER) echo "^$AM_RE(,$AM_RE)*\$" ;;  # AM_RE: install.sh
     REMOTE_WRITE_URLS) echo "^$url_re(,$url_re)*\$" ;;
     BOT_LITELLM_URL) echo "^$url_re\$" ;;
     BACKUP | PROFILING | BOT) echo '^[yn]$' ;;
@@ -40,7 +44,7 @@ site_help() {
     INGRESS_HOST) echo "kubernetes only: Grafana Ingress host; empty = port-forward" ;;
     REGISTRY) echo "mirror registry host[:port][/path] (tools/images.sh load); empty = the public registries" ;;
     STORAGE_CLASS) echo "storage class of the Prometheus volumes (immutable after the first install)" ;;
-    ALERTMANAGER) echo "Alertmanagers, comma-separated: openshift (built-in) and/or HOST:PORT; empty = none" ;;
+    ALERTMANAGER) echo "Alertmanagers, comma-separated: openshift (built-in), HOST[:PORT], NAMESPACE/SERVICE, http://HOST[:PORT]; none = off; empty = openshift on OpenShift" ;;
     REMOTE_WRITE_URLS) echo "long-term remote write of Prometheus B, comma-separated http(s) URLs; empty = none" ;;
     REMOTE_WRITE_SECRET) echo "Secret in the monitoring namespace with key token, or username and password (optional ca.crt); empty = no auth" ;;
     LITELLM_NAMESPACE) echo "namespace of the LiteLLM to scrape; empty = detect" ;;
@@ -181,7 +185,7 @@ site_wizard() {
   ask REGISTRY "Mirror registry host[:port][/path] that tools/images.sh loaded the images into (- = public registries)."
   if [ -n "$existing_sc" ]; then log "storage class: $existing_sc (the Prometheus volumes exist; it cannot change)"
   else ask STORAGE_CLASS "Storage class of the Prometheus volumes."; fi
-  ask ALERTMANAGER "Alertmanagers for the alerts, comma-separated: openshift (built-in) and/or HOST:PORT (- = none)."
+  ask ALERTMANAGER "Alertmanagers for the alerts, comma-separated: openshift (built-in), HOST (port 9093 by default), NAMESPACE/SERVICE or a URL (none = no alerts)."
   ask REMOTE_WRITE_URLS "Long-term remote write URL(s) for Prometheus B, comma-separated (- = none)."
   if [ -n "$RW_URLS" ]; then
     while :; do

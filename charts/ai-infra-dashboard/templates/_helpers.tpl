@@ -3,14 +3,33 @@
 {{- (.Values.global).platform | default .Values.platform }}
 {{- end }}
 
-{{/* alertmanager without "openshift": the HOST:PORT entries, ", "-separated (empty if none). */}}
-{{- define "aid.amTargets" -}}
-{{- without (splitList "," (.Values.alertmanager | nospace)) "openshift" "" | join ", " }}
+{{/* alertmanager, normalised: empty = openshift on OpenShift (the built-in alertmanager-main), none on Kubernetes;
+     "none" = off. Each other entry may be HOST, HOST:PORT, NAMESPACE/SERVICE[:PORT] or http://HOST[:PORT][/path];
+     it becomes HOST:PORT, port 9093 when none is given. Same rules as install.sh (am_norm). */}}
+{{- define "aid.amList" -}}
+{{- $raw := .Values.alertmanager | default "" | nospace }}
+{{- if and (not $raw) (eq (include "aid.platform" .) "openshift") }}{{ $raw = "openshift" }}{{ end }}
+{{- $out := list }}
+{{- range splitList "," $raw }}
+{{- $e := . }}
+{{- if or (eq $e "openshift") (regexMatch "^https?://" $e) (contains "/" $e) (and $e (ne $e "none")) }}
+{{- if regexMatch "^https?://" $e }}{{ $e = regexReplaceAll "^https?://([^/]+).*$" $e "${1}" }}
+{{- else if contains "/" $e }}{{ $e = regexReplaceAll "^([^/]+)/([^/:]+)(:[0-9]+)?$" $e "${2}.${1}.svc${3}" }}{{ end }}
+{{- if and (ne $e "openshift") (not (contains ":" $e)) }}{{ $e = printf "%s:9093" $e }}{{ end }}
+{{- $out = append $out $e }}
+{{- end }}
+{{- end }}
+{{- join "," $out }}
 {{- end }}
 
-{{/* "true" (else empty) when alertmanager lists openshift, the built-in alertmanager-main, on OpenShift. */}}
+{{/* The HOST:PORT entries of aid.amList, ", "-separated (empty if none). */}}
+{{- define "aid.amTargets" -}}
+{{- without (splitList "," (include "aid.amList" .)) "openshift" "" | join ", " }}
+{{- end }}
+
+{{/* "true" (else empty) when aid.amList has openshift, the built-in alertmanager-main, on OpenShift. */}}
 {{- define "aid.amOpenShift" -}}
-{{- if and (eq (include "aid.platform" .) "openshift") (has "openshift" (splitList "," (.Values.alertmanager | nospace))) }}true{{ end }}
+{{- if and (eq (include "aid.platform" .) "openshift") (has "openshift" (splitList "," (include "aid.amList" .))) }}true{{ end }}
 {{- end }}
 
 {{/* Image reference from (list $ .Values.images.<key>): global.imageRegistry replaces the registry host

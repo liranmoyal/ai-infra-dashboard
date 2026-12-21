@@ -53,6 +53,21 @@ for shipped in 'targets: \[\]' 'openshift-kueue-operator' 'gp3-csi' 'csi-aws-vsc
 done
 check test "$(grep -c -- '- targets: \[alertmanager:9093\]' "$tmp/all.yaml")" -eq 2
 check grep -q 'names: \[kueue-system\]' "$tmp/all.yaml"
+
+# Alertmanager: on OpenShift the built-in one by default, none = off, a host without port gets :9093,
+# URL and NAMESPACE/SERVICE forms; the wizard is offered other Alertmanager Services (not the platform's).
+am=alertmanager-main.openshift-monitoring.svc:9094
+run >"$tmp/am.yaml"; check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 2
+run --alertmanager none >"$tmp/am.yaml"; check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 0
+check test "$(grep -c -- '- targets: \[\]' "$tmp/am.yaml")" -eq 2
+run --alertmanager am.corp >"$tmp/am.yaml"; check test "$(grep -c -- '- targets: \[am.corp:9093\]' "$tmp/am.yaml")" -eq 2
+check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 0
+run --alertmanager http://am.corp:9095/x >"$tmp/am.yaml"; check test "$(grep -c -- '- targets: \[am.corp:9095\]' "$tmp/am.yaml")" -eq 2
+run --alertmanager openshift,mon/alertmanager >"$tmp/am.yaml"
+check test "$(grep -c -- '- targets: \[alertmanager.mon.svc:9093\]' "$tmp/am.yaml")" -eq 2
+check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 2
+FAKE_K8S=1 run_k8s >"$tmp/am.yaml"; check test "$(grep -c -- "- targets: \[$am\]" "$tmp/am.yaml")" -eq 0
+FAKE_AM_EXTRA=1 run >/dev/null; check grep -qx 'install: other Alertmanagers (port 9093): mon/alertmanager' "$tmp/err"
 check grep -q 'names: \[litellm-gw\] # PARAM LiteLLM namespace' "$tmp/all.yaml"
 check grep -q 'names: \[maas-kuadrant\] # PARAM Kuadrant' "$tmp/all.yaml"
 # images.txt names: what build-package.sh lists for the agg-backup overlay, moved under $reg.

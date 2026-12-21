@@ -1,7 +1,7 @@
 # Sandbox: everything, LiteLLM and Mattermost included, plus the simulators.
 #   helm install aid charts/ai-platform -n ai-infra-monitoring -f charts/ai-platform/values-sandbox.yaml
 ai-infra-dashboard:
-  alertmanager: alertmanager:9093
+  alertmanager: openshift,alertmanager
 addons:
   litellm: {enabled: true}
   mattermost: {enabled: true}

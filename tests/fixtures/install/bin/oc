@@ -5,7 +5,7 @@
 # FAKE_DCGM_CONFIG=<cm> gives the ClusterPolicy its own metrics ConfigMap, FAKE_MAAS_GW=1 adds Gateways.
 # Also: OpenShift FAKE_OCP_VERSION (default 4.20.33) with the built-in Alertmanager and Thanos querier, Mattermost in
 # chat, Secrets rw-token (token, ca.crt) in ai-infra-monitoring and llm-budget-bot (litellm-key, slash-token) in chat;
-# FAKE_NO_GPU=1 hides the dcgm-exporter.
+# FAKE_NO_GPU=1 hides the dcgm-exporter; FAKE_AM_EXTRA=1 adds an Alertmanager Service mon/alertmanager:9093.
 case "$*" in
   whoami) echo admin ;;
   "auth can-i create clusterrole") echo yes ;;
@@ -15,6 +15,7 @@ case "$*" in
   *" get secret "*" -o go-template="*) echo "Error from server (NotFound)" >&2; exit 1 ;;
   "-n ai-infra-monitoring get "*) ;; # nothing installed yet
   "get clusterversion version -o jsonpath="*) echo "${FAKE_OCP_VERSION:-4.20.33}" ;;
+  "get svc -A -o jsonpath="*) [ -z "${FAKE_AM_EXTRA:-}" ] || printf 'mon/alertmanager 9093\nopenshift-monitoring/alertmanager-main 9094 9093\nmon/alertmanager-operated 9093\n' ;;
   "-n openshift-monitoring get svc -o name") printf '%s\n' service/alertmanager-main service/thanos-querier ;;
   "get deploy -A --field-selector metadata.name=mattermost"*) echo chat ;;
   "-n litellm-gw get svc litellm -o jsonpath="*) echo 4000 ;;

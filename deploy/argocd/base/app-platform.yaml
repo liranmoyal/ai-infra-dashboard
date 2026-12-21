@@ -21,7 +21,7 @@ spec:
           maas: {gateway: ""}            # e.g. openshift-ingress/maas-default-gateway
           gpuOperatorNamespace: nvidia-gpu-operator
           kueue: {enabled: true, namespace: openshift-kueue-operator, apiVersion: v1beta2}
-          alertmanager: ""               # HOST:PORT of your Alertmanager
+          alertmanager: ""               # empty = the built-in one on OpenShift; none = off; or HOST[:PORT], NAMESPACE/SERVICE
   destination:
     server: https://kubernetes.default.svc
     namespace: ai-infra-monitoring

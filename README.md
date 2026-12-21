@@ -23,7 +23,7 @@ air-gapped ready. Cluster-wide monitoring is left alone.
 
 | Platform | Method | Command (as cluster-admin) | Details |
 |----------|--------|----------------------------|---------|
-| OpenShift | install.sh | `./install.sh --alertmanager <host:port>` | [OpenShift](docs/install.md#openshift) |
+| OpenShift | install.sh | `./install.sh` | [OpenShift](docs/install.md#openshift) |
 | OpenShift | Helm | `helm install aid ai-infra-dashboard-<chart-version>.tgz -n ai-infra-monitoring --create-namespace` | [OpenShift](docs/install.md#openshift-with-helm) |
 | Kubernetes | install.sh | `./install.sh --platform kubernetes` | [Kubernetes](docs/install.md#kubernetes) |
 | Kubernetes | Helm | `helm install ... --set platform=kubernetes --set gpuOperatorNamespace=gpu-operator` | [Kubernetes](docs/install.md#kubernetes-with-helm) |
@@ -33,7 +33,7 @@ air-gapped ready. Cluster-wide monitoring is left alone.
 ## Quick start
 
 ```bash
-./install.sh --alertmanager <host:port>      # prints the Grafana URL
+./install.sh                                # prints the Grafana URL; alerts go to the built-in Alertmanager
 oc label namespace <ns> client=<team>        # who pays for each namespace; unlabelled GPU use shows as "unattributed"
 ```
 
