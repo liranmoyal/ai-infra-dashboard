@@ -1381,7 +1381,7 @@
             "type": "prometheus",
             "uid": "prometheus-raw"
           },
-          "expr": "  gateway_key_isvc:requests:rate5m{namespace=~\"$serving_ns\"}\n/ on (namespace, isvc) group_left ()\n  sum by (namespace, isvc) (isvc:requests:rate5m{namespace=~\"$serving_ns\"} > 0)",
+          "expr": "clamp_max(\n    gateway_key_isvc:requests:rate5m{namespace=~\"$serving_ns\"}\n  / on (namespace, isvc) group_left ()\n    sum by (namespace, isvc) (isvc:requests:rate5m{namespace=~\"$serving_ns\"} > 0),\n  1\n)",
           "legendFormat": "__auto",
           "range": false,
           "instant": true,

@@ -986,8 +986,9 @@ def serving_platform():
     L.add(servers, 24, 7)
     keys_by_model = table("Who drives each model", [
         t(f"gateway_key_isvc:requests:rate5m{{{ns}}}", ref="A", instant=True, fmt="table"),
-        t(f"gateway_key_isvc:requests:rate5m{{{ns}}} / on (namespace, isvc) group_left () "
-          f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}} > 0)", ref="B", instant=True, fmt="table"),
+        # clamp: LiteLLM and vLLM counters drift apart after a restart, never show over 100%
+        t(f"clamp_max(gateway_key_isvc:requests:rate5m{{{ns}}} / on (namespace, isvc) group_left () "
+          f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}} > 0), 1)", ref="B", instant=True, fmt="table"),
         t(f"gateway_key_isvc:gpus:share{{{ns}}}", ref="C", instant=True, fmt="table")],
         {"api_key_alias": "Key", "team_alias": "LiteLLM team", "isvc": "Model server", "namespace": "Namespace",
          "Value #A": "Requests/s", "Value #B": "Share of the server", "Value #C": "GPUs held for it"},
