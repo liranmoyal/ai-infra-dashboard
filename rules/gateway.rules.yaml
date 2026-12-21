@@ -7,7 +7,9 @@
 #   litellm_proxy_total_requests_metric_total, litellm_total_tokens_metric_total, litellm_spend_metric_total,
 #   litellm_remaining_team_budget_metric, litellm_team_max_budget_metric,
 #   litellm_remaining_api_key_budget_metric, litellm_api_key_max_budget_metric,
-#   litellm_deployment_failure_responses_total, up{job="litellm"}
+#   litellm_deployment_failure_responses_total, litellm_deployment_success_responses_total, up{job="litellm"}
+# Request path (who -> model server -> GPUs -> team) also reads vllm:num_requests_running,
+# vllm:request_success_total, gpu:allocated:share, gpu:busy:ratio and namespace:client:info.
 groups:
   - name: gateway
     interval: 1m
@@ -55,6 +57,67 @@ groups:
       - record: gateway_key:spend:increase1h
         expr: |
           sum by (hashed_api_key, api_key_alias, team_alias, user) (increase(litellm_spend_metric_total[1h]))
+
+      # Which KServe InferenceService (isvc) and client does each vLLM pod serve? KServe names predictor pods
+      # <isvc>-predictor-<hash>-<hash>; other vLLM pods (llm-d) are left out.
+      - record: pod:isvc:info
+        expr: |
+          label_replace(
+              group by (namespace, pod) (vllm:num_requests_running{job="vllm", pod=~".+-predictor-.+"})
+            * on (namespace) group_left (client)
+              (
+                  topk by (namespace) (1, namespace:client:info)
+                or on (namespace)
+                  label_replace(group by (namespace) (vllm:num_requests_running{job="vllm"}), "client", "unattributed", "", "")
+              ),
+            "isvc", "$1", "pod", "(.+)-predictor-.+"
+          )
+
+      # How many requests per second does each model server answer (all callers, through LiteLLM or not)?
+      - record: isvc:requests:rate5m
+        expr: |
+          sum by (namespace, isvc, client) (
+            rate(vllm:request_success_total{job="vllm"}[5m]) * on (namespace, pod) group_left (isvc, client) pod:isvc:info
+          )
+
+      # How many GPUs does each model server hold?
+      - record: isvc:gpus:sum
+        expr: |
+          sum by (namespace, isvc, client) (gpu:allocated:share * on (namespace, pod) group_left (isvc, client) pod:isvc:info)
+
+      # How busy are a model server's GPUs on average?
+      - record: isvc:gpu_busy:avg
+        expr: |
+          avg by (namespace, isvc, client) (gpu:busy:ratio * on (namespace, pod) group_left (isvc, client) pod:isvc:info)
+
+      # How many answered requests per second does each LiteLLM key get from each model server? LiteLLM's
+      # api_base names the KServe service (http://<isvc>[-predictor].<namespace>.svc...); other backends are left out.
+      - record: gateway_key_isvc:requests:rate5m
+        expr: |
+          sum by (namespace, isvc, api_key_alias, team_alias) (
+            label_replace(
+              label_replace(
+                sum by (api_base, api_key_alias, team_alias) (
+                  rate(litellm_deployment_success_responses_total{api_base=~"https?://[^/]+[.]svc([.:/].*)?"}[5m])
+                ),
+                "namespace", "$3", "api_base", "https?://([^./:]+?)(-predictor)?[.]([^./:]+)[.]svc.*"
+              ),
+              "isvc", "$1", "api_base", "https?://([^./:]+?)(-predictor)?[.]([^./:]+)[.]svc.*"
+            )
+          )
+
+      # How many GPUs does each LiteLLM key keep busy? Its share of the model server's answered requests times the
+      # GPUs that server holds. shortcut: weighs requests, not tokens; switch to tokens if keys differ a lot in length.
+      - record: gateway_key_isvc:gpus:share
+        expr: |2
+              clamp_max(
+                  gateway_key_isvc:requests:rate5m
+                / on (namespace, isvc) group_left ()
+                  (sum by (namespace, isvc) (isvc:requests:rate5m) > 0),
+                1
+              )
+            * on (namespace, isvc) group_left ()
+              sum by (namespace, isvc) (isvc:gpus:sum)
 
       # Alert: one key sends far more requests than it normally does.
       # 10x its own daily average AND above 1 request per second (placeholders, docs/operations.md "Thresholds to tune").

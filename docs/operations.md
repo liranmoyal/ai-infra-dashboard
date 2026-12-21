@@ -173,6 +173,10 @@ LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)).
 - Licence: some LiteLLM pages mark the `prometheus` callback "Enterprise only". Check yours.
 - The budget alert needs keys or teams with a `max_budget`.
 - Alerts and panels are per LiteLLM key. A LiteLLM team is not the `client` label and nothing joins them. Name teams after clients.
+- Request path (row "Request path: who, model, GPU"): LiteLLM's `api_base` names the KServe service
+  (`http://<isvc>[-predictor].<namespace>.svc...`), and KServe names its pods `<isvc>-predictor-...`. That joins each key
+  to a model server, its GPUs and the namespace's `client`. A backend on another URL (a Route, MaaS, llm-d) is not joined.
+  GPUs kept busy per key = its share of the server's answered requests times the server's GPUs (requests, not tokens).
 
 ## Thresholds to tune
 

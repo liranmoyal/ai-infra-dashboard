@@ -191,6 +191,10 @@ PANEL_HELP = {
     "Prompt reuse": "Share of prompt tokens served from cache (prefix cache); higher is faster and cheaper.",
     "Where the time goes": "Average time per request waiting, reading the prompt and writing the answer.",
     "Tokens per request": "Average prompt and answer length; a jump points at one heavy client.",
+    "Model servers: load and GPUs": "Each KServe model server: owning team, traffic, share through LiteLLM, queue, memory, first-word wait, GPUs.",
+    "Who drives each model": "Each LiteLLM key per model server: requests, its share of that server, and the GPUs it keeps busy.",
+    "LiteLLM vs direct traffic": "Requests per model server: all, and through LiteLLM; the gap is callers that skip the gateway.",
+    "GPUs kept busy per key": "GPUs each LiteLLM key keeps busy: its share of a model server's requests times that server's GPUs.",
     "Model servers behind the router": "Model servers the llm-d router can use; 0 means nothing can serve.",
     "Router traffic and rejections": "Requests per second through the llm-d router, and its rejections.",
     "Router delay": "Request time through the llm-d router: p50, p95, p99.",
@@ -953,6 +957,52 @@ def serving_platform():
         noValue=no_vllm), 12, 8)
     L.add(ts("Time to first word, per model", quantiles("vllm:time_to_first_token_seconds", "model_name", VSEL),
              unit="s", noValue=no_req), 12, 8)
+
+    L.row("Request path: who, model, GPU")
+    ns = 'namespace=~"$serving_ns"'
+    def by_isvc(agg, expr):
+        return f"{agg} by (namespace, isvc, client) ({expr} * on (namespace, pod) group_left (isvc, client) pod:isvc:info)"
+    gw_share = (f"clamp_max(sum by (namespace, isvc) (gateway_key_isvc:requests:rate5m{{{ns}}}) / on (namespace, isvc) "
+                f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}} > 0), 1)")
+    servers = table("Model servers: load and GPUs", [
+        t(f"isvc:requests:rate5m{{{ns}}}", ref="A", instant=True, fmt="table"),
+        t(f"isvc:requests:rate5m{{{ns}}} * 0 + on (namespace, isvc) group_left () {gw_share} "
+          f"or isvc:requests:rate5m{{{ns}}} * 0", ref="B", instant=True, fmt="table"),
+        t(by_isvc("sum", f"vllm:num_requests_waiting{{{ns}}}"), ref="C", instant=True, fmt="table"),
+        t(by_isvc("max", f"vllm:kv_cache_usage_perc{{{ns}}}"), ref="D", instant=True, fmt="table"),
+        t("histogram_quantile(0.95, " + by_isvc("sum", f"rate(vllm:time_to_first_token_seconds_bucket{{{ns}}}[5m])")
+          .replace("by (namespace, isvc, client)", "by (namespace, isvc, client, le)", 1) + ")", ref="E", instant=True, fmt="table"),
+        t(f"isvc:gpus:sum{{{ns}}}", ref="F", instant=True, fmt="table"),
+        t(f"isvc:gpu_busy:avg{{{ns}}}", ref="G", instant=True, fmt="table")],
+        {"namespace": "Namespace", "isvc": "Model server", "client": "Team", "Value #A": "Requests/s",
+         "Value #B": "Via LiteLLM", "Value #C": "Waiting", "Value #D": "Memory, fullest pod", "Value #E": "First word p95",
+         "Value #F": "GPUs", "Value #G": "GPUs busy"},
+        overrides=[unit_override("Requests/s", "reqps"), unit_override("Via LiteLLM", "percentunit"),
+                   unit_override("Waiting", "short"), unit_override("Memory, fullest pod", "percentunit"),
+                   unit_override("First word p95", "s"), unit_override("GPUs", "short"),
+                   unit_override("GPUs busy", "percentunit")],
+        noValue="No KServe vLLM model servers (pods named <name>-predictor-...)")
+    servers["options"]["sortBy"] = [{"displayName": "Requests/s", "desc": True}]
+    L.add(servers, 24, 7)
+    keys_by_model = table("Who drives each model", [
+        t(f"gateway_key_isvc:requests:rate5m{{{ns}}}", ref="A", instant=True, fmt="table"),
+        t(f"gateway_key_isvc:requests:rate5m{{{ns}}} / on (namespace, isvc) group_left () "
+          f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}} > 0)", ref="B", instant=True, fmt="table"),
+        t(f"gateway_key_isvc:gpus:share{{{ns}}}", ref="C", instant=True, fmt="table")],
+        {"api_key_alias": "Key", "team_alias": "LiteLLM team", "isvc": "Model server", "namespace": "Namespace",
+         "Value #A": "Requests/s", "Value #B": "Share of the server", "Value #C": "GPUs kept busy"},
+        overrides=[unit_override("Requests/s", "reqps"), unit_override("Share of the server", "percentunit"),
+                   unit_override("GPUs kept busy", "short")],
+        noValue="No LiteLLM traffic to KServe model servers in the last 5 minutes")
+    keys_by_model["options"]["sortBy"] = [{"displayName": "GPUs kept busy", "desc": True}]
+    L.add(keys_by_model, 24, 7)
+    L.add(ts("LiteLLM vs direct traffic", [
+        t(f"sum by (namespace, isvc) (isvc:requests:rate5m{{{ns}}})", "{{isvc}} all", "A"),
+        t(f"sum by (namespace, isvc) (gateway_key_isvc:requests:rate5m{{{ns}}})", "{{isvc}} via LiteLLM", "B")],
+        unit="reqps", noValue=no_vllm), 12, 8)
+    L.add(ts("GPUs kept busy per key", [
+        t(f"sum by (api_key_alias) (gateway_key_isvc:gpus:share{{{ns}}})", "{{api_key_alias}}")],
+        unit="short", decimals=2, noValue="No LiteLLM traffic to KServe model servers"), 12, 8)
 
     L.row("Platform health", collapsed=True)
     L.add(table("What exactly is down", [

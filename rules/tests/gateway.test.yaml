@@ -134,3 +134,61 @@ tests:
       - expr: count({__name__=~"gateway_key:.*"})
         eval_time: 20m
         exp_samples: []
+
+  # Request path: LiteLLM keys -> KServe model server (from api_base) -> its pods -> GPUs -> client.
+  # "isvc-a" answers 4 req/s on 2 GPUs (busy 0.5); key "k1" gets 3 of them through LiteLLM, so it keeps
+  # 1.5 GPUs busy. An llm-d pod (no -predictor-) and an external api_base are left out.
+  - name: test_request_path
+    interval: 1m
+    input_series:
+      - series: 'vllm:num_requests_running{job="vllm", namespace="ns", pod="isvc-a-predictor-5d4-x7"}'
+        values: '1x20'
+      - series: 'vllm:num_requests_running{job="vllm", namespace="ns", pod="llmd-kserve-0"}'
+        values: '1x20'
+      - series: 'vllm:request_success_total{job="vllm", namespace="ns", pod="isvc-a-predictor-5d4-x7", finished_reason="stop"}'
+        values: '0+240x20'
+      - series: 'namespace:client:info{namespace="ns", client="team-x", attribution_source="label"}'
+        values: '1x20'
+      - series: 'gpu:allocated:share{namespace="ns", pod="isvc-a-predictor-5d4-x7", UUID="g1"}'
+        values: '1x20'
+      - series: 'gpu:allocated:share{namespace="ns", pod="isvc-a-predictor-5d4-x7", UUID="g2"}'
+        values: '1x20'
+      - series: 'gpu:busy:ratio{namespace="ns", pod="isvc-a-predictor-5d4-x7", UUID="g1"}'
+        values: '0.4x20'
+      - series: 'gpu:busy:ratio{namespace="ns", pod="isvc-a-predictor-5d4-x7", UUID="g2"}'
+        values: '0.6x20'
+      - series: 'litellm_deployment_success_responses_total{api_base="http://isvc-a-predictor.ns.svc.cluster.local:8080/v1/chat/completions", api_key_alias="k1", team_alias="t1", hashed_api_key="h1"}'
+        values: '0+180x20'
+      - series: 'litellm_deployment_success_responses_total{api_base="https://api.example.com/v1", api_key_alias="k2", team_alias="t1", hashed_api_key="h2"}'
+        values: '0+60x20'
+    promql_expr_test:
+      - expr: pod:isvc:info
+        eval_time: 10m
+        exp_samples:
+          - labels: 'pod:isvc:info{namespace="ns", pod="isvc-a-predictor-5d4-x7", isvc="isvc-a", client="team-x"}'
+            value: 1
+      - expr: isvc:requests:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'isvc:requests:rate5m{namespace="ns", isvc="isvc-a", client="team-x"}'
+            value: 4
+      - expr: isvc:gpus:sum
+        eval_time: 10m
+        exp_samples:
+          - labels: 'isvc:gpus:sum{namespace="ns", isvc="isvc-a", client="team-x"}'
+            value: 2
+      - expr: isvc:gpu_busy:avg
+        eval_time: 10m
+        exp_samples:
+          - labels: 'isvc:gpu_busy:avg{namespace="ns", isvc="isvc-a", client="team-x"}'
+            value: 0.5
+      - expr: gateway_key_isvc:requests:rate5m
+        eval_time: 10m
+        exp_samples:
+          - labels: 'gateway_key_isvc:requests:rate5m{namespace="ns", isvc="isvc-a", api_key_alias="k1", team_alias="t1"}'
+            value: 3
+      - expr: gateway_key_isvc:gpus:share
+        eval_time: 10m
+        exp_samples:
+          - labels: 'gateway_key_isvc:gpus:share{namespace="ns", isvc="isvc-a", api_key_alias="k1", team_alias="t1"}'
+            value: 1.5

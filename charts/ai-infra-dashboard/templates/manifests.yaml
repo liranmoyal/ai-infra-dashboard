@@ -6774,6 +6774,619 @@ data:
         },
         {
           "type": "row",
+          "title": "Request path: who, model, GPU",
+          "collapsed": false,
+          "panels": [],
+          "id": 9,
+          "gridPos": {
+            "h": 1,
+            "w": 24,
+            "x": 0,
+            "y": 14
+          }
+        },
+        {
+          "type": "table",
+          "title": "Model servers: load and GPUs",
+          "description": "Each KServe model server: owning team, traffic, share through LiteLLM, queue, memory, first-word wait, GPUs.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "isvc:requests:rate5m{namespace=~\"$serving_ns\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "    isvc:requests:rate5m{namespace=~\"$serving_ns\"} * 0\n  + on (namespace, isvc) group_left ()\n    clamp_max(\n        sum by (namespace, isvc) (gateway_key_isvc:requests:rate5m{namespace=~\"$serving_ns\"})\n      / on (namespace, isvc)\n        sum by (namespace, isvc) (isvc:requests:rate5m{namespace=~\"$serving_ns\"} > 0),\n      1\n    )\nor\n  isvc:requests:rate5m{namespace=~\"$serving_ns\"} * 0",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (namespace, isvc, client) (\n    vllm:num_requests_waiting{namespace=~\"$serving_ns\"}\n  * on (namespace, pod) group_left (isvc, client)\n    pod:isvc:info\n)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "D",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "max by (namespace, isvc, client) (\n    vllm:kv_cache_usage_perc{namespace=~\"$serving_ns\"}\n  * on (namespace, pod) group_left (isvc, client)\n    pod:isvc:info\n)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "E",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "histogram_quantile(\n  0.95,\n  sum by (namespace, isvc, client, le) (\n      rate(vllm:time_to_first_token_seconds_bucket{namespace=~\"$serving_ns\"}[5m])\n    * on (namespace, pod) group_left (isvc, client)\n      pod:isvc:info\n  )\n)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "F",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "isvc:gpus:sum{namespace=~\"$serving_ns\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "G",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "isvc:gpu_busy:avg{namespace=~\"$serving_ns\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "No KServe vLLM model servers (pods named <name>-predictor-...)",
+              "custom": {
+                "align": "auto",
+                "minWidth": 80
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Requests/s"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "reqps"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Via LiteLLM"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Waiting"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Memory, fullest pod"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "First word p95"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "s"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GPUs"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GPUs busy"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "Requests/s",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "names": [
+                    "namespace",
+                    "isvc",
+                    "client",
+                    "Value #A",
+                    "Value #B",
+                    "Value #C",
+                    "Value #D",
+                    "Value #E",
+                    "Value #F",
+                    "Value #G"
+                  ]
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "renameByName": {
+                  "namespace": "Namespace",
+                  "isvc": "Model server",
+                  "client": "Team",
+                  "Value #A": "Requests/s",
+                  "Value #B": "Via LiteLLM",
+                  "Value #C": "Waiting",
+                  "Value #D": "Memory, fullest pod",
+                  "Value #E": "First word p95",
+                  "Value #F": "GPUs",
+                  "Value #G": "GPUs busy"
+                },
+                "indexByName": {
+                  "namespace": 0,
+                  "isvc": 1,
+                  "client": 2,
+                  "Value #A": 3,
+                  "Value #B": 4,
+                  "Value #C": 5,
+                  "Value #D": 6,
+                  "Value #E": 7,
+                  "Value #F": 8,
+                  "Value #G": 9
+                }
+              }
+            }
+          ],
+          "id": 10,
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 15
+          }
+        },
+        {
+          "type": "table",
+          "title": "Who drives each model",
+          "description": "Each LiteLLM key per model server: requests, its share of that server, and the GPUs it keeps busy.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "gateway_key_isvc:requests:rate5m{namespace=~\"$serving_ns\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  gateway_key_isvc:requests:rate5m{namespace=~\"$serving_ns\"}\n/ on (namespace, isvc) group_left ()\n  sum by (namespace, isvc) (isvc:requests:rate5m{namespace=~\"$serving_ns\"} > 0)",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "C",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "gateway_key_isvc:gpus:share{namespace=~\"$serving_ns\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "noValue": "No LiteLLM traffic to KServe model servers in the last 5 minutes",
+              "custom": {
+                "align": "auto",
+                "minWidth": 80
+              }
+            },
+            "overrides": [
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Requests/s"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "reqps"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 2
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "Share of the server"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "GPUs kept busy"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "short"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 0
+                  }
+                ]
+              }
+            ]
+          },
+          "options": {
+            "showHeader": true,
+            "cellHeight": "sm",
+            "sortBy": [
+              {
+                "displayName": "GPUs kept busy",
+                "desc": true
+              }
+            ]
+          },
+          "transformations": [
+            {
+              "id": "merge",
+              "options": {}
+            },
+            {
+              "id": "filterFieldsByName",
+              "options": {
+                "include": {
+                  "names": [
+                    "api_key_alias",
+                    "team_alias",
+                    "isvc",
+                    "namespace",
+                    "Value #A",
+                    "Value #B",
+                    "Value #C"
+                  ]
+                }
+              }
+            },
+            {
+              "id": "organize",
+              "options": {
+                "excludeByName": {},
+                "renameByName": {
+                  "api_key_alias": "Key",
+                  "team_alias": "LiteLLM team",
+                  "isvc": "Model server",
+                  "namespace": "Namespace",
+                  "Value #A": "Requests/s",
+                  "Value #B": "Share of the server",
+                  "Value #C": "GPUs kept busy"
+                },
+                "indexByName": {
+                  "api_key_alias": 0,
+                  "team_alias": 1,
+                  "isvc": 2,
+                  "namespace": 3,
+                  "Value #A": 4,
+                  "Value #B": 5,
+                  "Value #C": 6
+                }
+              }
+            }
+          ],
+          "id": 11,
+          "gridPos": {
+            "h": 7,
+            "w": 24,
+            "x": 0,
+            "y": 22
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "LiteLLM vs direct traffic",
+          "description": "Requests per model server: all, and through LiteLLM; the gap is callers that skip the gateway.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (namespace, isvc) (isvc:requests:rate5m{namespace=~\"$serving_ns\"})",
+              "legendFormat": "{{ "{{" }}isvc}} all",
+              "range": true,
+              "instant": false
+            },
+            {
+              "refId": "B",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (namespace, isvc) (gateway_key_isvc:requests:rate5m{namespace=~\"$serving_ns\"})",
+              "legendFormat": "{{ "{{" }}isvc}} via LiteLLM",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "reqps",
+              "decimals": 2,
+              "noValue": "No vLLM pods in the selected namespaces",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity"
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 12,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 0,
+            "y": 29
+          }
+        },
+        {
+          "type": "timeseries",
+          "title": "GPUs kept busy per key",
+          "description": "GPUs each LiteLLM key keeps busy: its share of a model server's requests times that server's GPUs.",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "prometheus-raw"
+          },
+          "targets": [
+            {
+              "refId": "A",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "sum by (api_key_alias) (gateway_key_isvc:gpus:share{namespace=~\"$serving_ns\"})",
+              "legendFormat": "{{ "{{" }}api_key_alias}}",
+              "range": true,
+              "instant": false
+            }
+          ],
+          "fieldConfig": {
+            "defaults": {
+              "unit": "short",
+              "decimals": 2,
+              "noValue": "No LiteLLM traffic to KServe model servers",
+              "custom": {
+                "spanNulls": false,
+                "showPoints": "never",
+                "lineWidth": 1,
+                "fillOpacity": 10,
+                "gradientMode": "opacity"
+              },
+              "color": {
+                "mode": "palette-classic-by-name"
+              }
+            },
+            "overrides": []
+          },
+          "options": {
+            "legend": {
+              "showLegend": true,
+              "displayMode": "table",
+              "placement": "bottom",
+              "calcs": [
+                "lastNotNull",
+                "mean",
+                "max"
+              ],
+              "sortBy": "Mean",
+              "sortDesc": true
+            },
+            "tooltip": {
+              "mode": "multi",
+              "sort": "desc"
+            }
+          },
+          "id": 13,
+          "gridPos": {
+            "h": 8,
+            "w": 12,
+            "x": 12,
+            "y": 29
+          }
+        },
+        {
+          "type": "row",
           "title": "Platform health",
           "collapsed": true,
           "panels": [
@@ -6858,12 +7471,12 @@ data:
                   }
                 }
               ],
-              "id": 10,
+              "id": 15,
               "gridPos": {
                 "h": 7,
                 "w": 24,
                 "x": 0,
-                "y": 15
+                "y": 38
               }
             },
             {
@@ -6949,21 +7562,21 @@ data:
                   }
                 }
               ],
-              "id": 11,
+              "id": 16,
               "gridPos": {
                 "h": 7,
                 "w": 24,
                 "x": 0,
-                "y": 22
+                "y": 45
               }
             }
           ],
-          "id": 9,
+          "id": 14,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 14
+            "y": 37
           }
         },
         {
@@ -7039,12 +7652,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 13,
+              "id": 18,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 30
+                "y": 53
               }
             },
             {
@@ -7126,12 +7739,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 14,
+              "id": 19,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 30
+                "y": 53
               }
             },
             {
@@ -7202,12 +7815,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 15,
+              "id": 20,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 38
+                "y": 61
               }
             },
             {
@@ -7295,12 +7908,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 16,
+              "id": 21,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 38
+                "y": 61
               }
             },
             {
@@ -7382,12 +7995,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 17,
+              "id": 22,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 46
+                "y": 69
               }
             },
             {
@@ -7453,12 +8066,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 18,
+              "id": 23,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 46
+                "y": 69
               }
             },
             {
@@ -7540,12 +8153,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 19,
+              "id": 24,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 54
+                "y": 77
               }
             },
             {
@@ -7611,12 +8224,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 20,
+              "id": 25,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 54
+                "y": 77
               }
             },
             {
@@ -7678,12 +8291,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 21,
+              "id": 26,
               "gridPos": {
                 "h": 8,
                 "w": 8,
                 "x": 0,
-                "y": 62
+                "y": 85
               }
             },
             {
@@ -7765,12 +8378,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 22,
+              "id": 27,
               "gridPos": {
                 "h": 8,
                 "w": 8,
                 "x": 8,
-                "y": 62
+                "y": 85
               }
             },
             {
@@ -7841,21 +8454,21 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 23,
+              "id": 28,
               "gridPos": {
                 "h": 8,
                 "w": 8,
                 "x": 16,
-                "y": 62
+                "y": 85
               }
             }
           ],
-          "id": 12,
+          "id": 17,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 29
+            "y": 52
           }
         },
         {
@@ -7919,12 +8532,12 @@ data:
                 "wideLayout": true,
                 "showPercentChange": false
               },
-              "id": 25,
+              "id": 30,
               "gridPos": {
                 "h": 8,
                 "w": 6,
                 "x": 0,
-                "y": 71
+                "y": 94
               }
             },
             {
@@ -8011,12 +8624,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 26,
+              "id": 31,
               "gridPos": {
                 "h": 8,
                 "w": 9,
                 "x": 6,
-                "y": 71
+                "y": 94
               }
             },
             {
@@ -8098,21 +8711,21 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 27,
+              "id": 32,
               "gridPos": {
                 "h": 8,
                 "w": 9,
                 "x": 15,
-                "y": 71
+                "y": 94
               }
             }
           ],
-          "id": 24,
+          "id": 29,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 70
+            "y": 93
           }
         },
         {
@@ -8340,12 +8953,12 @@ data:
                   }
                 }
               ],
-              "id": 29,
+              "id": 34,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 80
+                "y": 103
               }
             },
             {
@@ -8484,12 +9097,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 30,
+              "id": 35,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 88
+                "y": 111
               }
             },
             {
@@ -8587,12 +9200,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 31,
+              "id": 36,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 88
+                "y": 111
               }
             },
             {
@@ -8674,12 +9287,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 32,
+              "id": 37,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 96
+                "y": 119
               }
             },
             {
@@ -8750,12 +9363,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 33,
+              "id": 38,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 96
+                "y": 119
               }
             },
             {
@@ -8910,12 +9523,12 @@ data:
                   }
                 }
               ],
-              "id": 34,
+              "id": 39,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 104
+                "y": 127
               }
             },
             {
@@ -9070,12 +9683,12 @@ data:
                   }
                 }
               ],
-              "id": 35,
+              "id": 40,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 104
+                "y": 127
               }
             },
             {
@@ -9279,12 +9892,12 @@ data:
                   }
                 }
               ],
-              "id": 36,
+              "id": 41,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 112
+                "y": 135
               }
             },
             {
@@ -9349,21 +9962,21 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 37,
+              "id": 42,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 120
+                "y": 143
               }
             }
           ],
-          "id": 28,
+          "id": 33,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 79
+            "y": 102
           }
         },
         {
@@ -9452,21 +10065,21 @@ data:
                   }
                 }
               ],
-              "id": 39,
+              "id": 44,
               "gridPos": {
                 "h": 7,
                 "w": 24,
                 "x": 0,
-                "y": 129
+                "y": 152
               }
             }
           ],
-          "id": 38,
+          "id": 43,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 128
+            "y": 151
           }
         },
         {
@@ -9563,12 +10176,12 @@ data:
                   }
                 }
               ],
-              "id": 41,
+              "id": 46,
               "gridPos": {
                 "h": 6,
                 "w": 24,
                 "x": 0,
-                "y": 137
+                "y": 160
               }
             },
             {
@@ -9681,12 +10294,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 42,
+              "id": 47,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 0,
-                "y": 143
+                "y": 166
               }
             },
             {
@@ -9819,21 +10432,21 @@ data:
                   }
                 }
               ],
-              "id": 43,
+              "id": 48,
               "gridPos": {
                 "h": 8,
                 "w": 12,
                 "x": 12,
-                "y": 143
+                "y": 166
               }
             }
           ],
-          "id": 40,
+          "id": 45,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 136
+            "y": 159
           }
         },
         {
@@ -9963,12 +10576,12 @@ data:
                   "sort": "desc"
                 }
               },
-              "id": 45,
+              "id": 50,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 152
+                "y": 175
               }
             },
             {
@@ -10158,12 +10771,12 @@ data:
                   }
                 }
               ],
-              "id": 46,
+              "id": 51,
               "gridPos": {
                 "h": 8,
                 "w": 24,
                 "x": 0,
-                "y": 160
+                "y": 183
               }
             },
             {
@@ -10208,12 +10821,12 @@ data:
                 "wrapLogMessage": true,
                 "enableLogDetails": true
               },
-              "id": 47,
+              "id": 52,
               "gridPos": {
                 "h": 10,
                 "w": 24,
                 "x": 0,
-                "y": 168
+                "y": 191
               }
             },
             {
@@ -10301,21 +10914,21 @@ data:
                   }
                 }
               ],
-              "id": 48,
+              "id": 53,
               "gridPos": {
                 "h": 7,
                 "w": 24,
                 "x": 0,
-                "y": 178
+                "y": 201
               }
             }
           ],
-          "id": 44,
+          "id": 49,
           "gridPos": {
             "h": 1,
             "w": 24,
             "x": 0,
-            "y": 151
+            "y": 174
           }
         }
       ]
@@ -11608,7 +12221,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: grafana-dashboards-kmbf8dc2gc
+  name: grafana-dashboards-dd9kfhh452
   namespace: {{ $.Release.Namespace }}
 {{- if (eq $.Values.platform "openshift") }}
 ---
@@ -13330,7 +13943,9 @@ data:
     #   litellm_proxy_total_requests_metric_total, litellm_total_tokens_metric_total, litellm_spend_metric_total,
     #   litellm_remaining_team_budget_metric, litellm_team_max_budget_metric,
     #   litellm_remaining_api_key_budget_metric, litellm_api_key_max_budget_metric,
-    #   litellm_deployment_failure_responses_total, up{job="litellm"}
+    #   litellm_deployment_failure_responses_total, litellm_deployment_success_responses_total, up{job="litellm"}
+    # Request path (who -> model server -> GPUs -> team) also reads vllm:num_requests_running,
+    # vllm:request_success_total, gpu:allocated:share, gpu:busy:ratio and namespace:client:info.
     groups:
       - name: gateway
         interval: 1m
@@ -13378,6 +13993,67 @@ data:
           - record: gateway_key:spend:increase1h
             expr: |
               sum by (hashed_api_key, api_key_alias, team_alias, user) (increase(litellm_spend_metric_total[1h]))
+
+          # Which KServe InferenceService (isvc) and client does each vLLM pod serve? KServe names predictor pods
+          # <isvc>-predictor-<hash>-<hash>; other vLLM pods (llm-d) are left out.
+          - record: pod:isvc:info
+            expr: |
+              label_replace(
+                  group by (namespace, pod) (vllm:num_requests_running{job="vllm", pod=~".+-predictor-.+"})
+                * on (namespace) group_left (client)
+                  (
+                      topk by (namespace) (1, namespace:client:info)
+                    or on (namespace)
+                      label_replace(group by (namespace) (vllm:num_requests_running{job="vllm"}), "client", "unattributed", "", "")
+                  ),
+                "isvc", "$1", "pod", "(.+)-predictor-.+"
+              )
+
+          # How many requests per second does each model server answer (all callers, through LiteLLM or not)?
+          - record: isvc:requests:rate5m
+            expr: |
+              sum by (namespace, isvc, client) (
+                rate(vllm:request_success_total{job="vllm"}[5m]) * on (namespace, pod) group_left (isvc, client) pod:isvc:info
+              )
+
+          # How many GPUs does each model server hold?
+          - record: isvc:gpus:sum
+            expr: |
+              sum by (namespace, isvc, client) (gpu:allocated:share * on (namespace, pod) group_left (isvc, client) pod:isvc:info)
+
+          # How busy are a model server's GPUs on average?
+          - record: isvc:gpu_busy:avg
+            expr: |
+              avg by (namespace, isvc, client) (gpu:busy:ratio * on (namespace, pod) group_left (isvc, client) pod:isvc:info)
+
+          # How many answered requests per second does each LiteLLM key get from each model server? LiteLLM's
+          # api_base names the KServe service (http://<isvc>[-predictor].<namespace>.svc...); other backends are left out.
+          - record: gateway_key_isvc:requests:rate5m
+            expr: |
+              sum by (namespace, isvc, api_key_alias, team_alias) (
+                label_replace(
+                  label_replace(
+                    sum by (api_base, api_key_alias, team_alias) (
+                      rate(litellm_deployment_success_responses_total{api_base=~"https?://[^/]+[.]svc([.:/].*)?"}[5m])
+                    ),
+                    "namespace", "$3", "api_base", "https?://([^./:]+?)(-predictor)?[.]([^./:]+)[.]svc.*"
+                  ),
+                  "isvc", "$1", "api_base", "https?://([^./:]+?)(-predictor)?[.]([^./:]+)[.]svc.*"
+                )
+              )
+
+          # How many GPUs does each LiteLLM key keep busy? Its share of the model server's answered requests times the
+          # GPUs that server holds. shortcut: weighs requests, not tokens; switch to tokens if keys differ a lot in length.
+          - record: gateway_key_isvc:gpus:share
+            expr: |2
+                  clamp_max(
+                      gateway_key_isvc:requests:rate5m
+                    / on (namespace, isvc) group_left ()
+                      (sum by (namespace, isvc) (isvc:requests:rate5m) > 0),
+                    1
+                  )
+                * on (namespace, isvc) group_left ()
+                  sum by (namespace, isvc) (isvc:gpus:sum)
 
           # Alert: one key sends far more requests than it normally does.
           # 10x its own daily average AND above 1 request per second (placeholders, docs/operations.md "Thresholds to tune").
@@ -14823,7 +15499,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: prometheus-rules-6hdtdgk2h9
+  name: prometheus-rules-257mb67hk4
   namespace: {{ $.Release.Namespace }}
 {{- if and (eq $.Values.platform "openshift") $.Values.backup.enabled }}
 ---
@@ -15161,7 +15837,7 @@ spec:
           name: grafana-provisioning-8hdkchh7m4
         name: provisioning
       - configMap:
-          name: grafana-dashboards-kmbf8dc2gc
+          name: grafana-dashboards-dd9kfhh452
           optional: true
         name: dashboards
 {{- end }}
@@ -15295,7 +15971,7 @@ spec:
           name: grafana-provisioning-5d4k8668hm
         name: provisioning
       - configMap:
-          name: grafana-dashboards-kmbf8dc2gc
+          name: grafana-dashboards-dd9kfhh452
           optional: true
         name: dashboards
 {{- end }}
@@ -15946,7 +16622,7 @@ spec:
           optional: true
           secretName: litellm-metrics-token
       - configMap:
-          name: prometheus-rules-6hdtdgk2h9
+          name: prometheus-rules-257mb67hk4
           optional: true
         name: rules
   volumeClaimTemplates:
@@ -16062,7 +16738,7 @@ spec:
           optional: true
           secretName: litellm-metrics-token
       - configMap:
-          name: prometheus-rules-6hdtdgk2h9
+          name: prometheus-rules-257mb67hk4
           optional: true
         name: rules
   volumeClaimTemplates:
