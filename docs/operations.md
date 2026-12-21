@@ -153,10 +153,16 @@ LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)).
      prometheus_exclude_labels: [end_user, user_agent, client_ip, user_email]
    ```
 
-2. From LiteLLM v1.85.0, `/metrics` needs an API key. Create a dedicated virtual key and store it (the Secret is
-   needed even with `require_auth_for_metrics_endpoint: false`; then any value works):
+2. From LiteLLM v1.85.0, `/metrics` needs an API key, and in v1.114 only an admin role passes (a plain key gets 401).
+   Use a read-only admin: create user `metrics-reader` with role `proxy_admin_viewer`, then a key for it, with the
+   master key (UI: Internal Users, or the API below), and store the key. The Secret is needed even with
+   `require_auth_for_metrics_endpoint: false`; then any value works.
 
    ```bash
+   curl -s $LITELLM/user/new -H "Authorization: Bearer $MASTER_KEY" -H 'Content-Type: application/json' \
+     -d '{"user_id": "metrics-reader", "user_role": "proxy_admin_viewer", "auto_create_key": false}'
+   curl -s $LITELLM/key/generate -H "Authorization: Bearer $MASTER_KEY" -H 'Content-Type: application/json' \
+     -d '{"user_id": "metrics-reader", "key_alias": "metrics-reader"}' | jq -r .key > litellm-key.txt
    oc -n ai-infra-monitoring create secret generic litellm-metrics-token --from-file=token=./litellm-key.txt
    ```
 
