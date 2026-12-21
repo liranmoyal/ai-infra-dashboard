@@ -1,5 +1,6 @@
 # Test Alertmanager for ai-infra-monitoring: a sandbox stand-in, not part of manifests/base.
-# Receivers deliver nowhere; read what arrived with: GET /api/v2/alerts.
+# Receivers deliver nowhere unless Secret alertmanager-mattermost (key url) holds a Mattermost incoming webhook
+# URL; read what arrived with: GET /api/v2/alerts.
 # Apply: oc apply -n ai-infra-monitoring -f examples/alertmanager/alertmanager.yaml
 # Then set targets: [alertmanager:9093] in both Prometheus configs (docs/install.md, "Alertmanager").
 apiVersion: v1
@@ -29,8 +30,17 @@ data:
     receivers:
       - name: default
       - name: deadman
+      # oncall and team-chat post to a Mattermost channel (Slack-compatible incoming webhook). The URL is only in the
+      # optional Secret alertmanager-mattermost, key url; without it these receivers deliver nowhere, as before.
       - name: oncall
+        slack_configs: &mattermost
+          - api_url_file: /etc/alertmanager/mattermost/url
+            send_resolved: true
+            username: alertmanager
+            title: '{{ .Status | toUpper }} {{ .CommonLabels.alertname }} ({{ .CommonLabels.severity }})'
+            text: '{{ range .Alerts }}{{ .Annotations.summary }}{{ "\n" }}{{ end }}'
       - name: team-chat
+        slack_configs: *mattermost
     inhibit_rules:
       # Full but idle explains the capacity alert: reclaim before buying.
       - source_matchers: [alertname="GpuFleetFullButIdle"]
@@ -120,7 +130,10 @@ spec:
           volumeMounts:
             - {name: config, mountPath: /etc/alertmanager}
             - {name: tmp, mountPath: /tmp/alertmanager}
+            - {name: mattermost, mountPath: /etc/alertmanager/mattermost, readOnly: true}
       volumes:
+        - name: mattermost
+          secret: {secretName: alertmanager-mattermost, optional: true}
         - name: config
           configMap: {name: alertmanager-example}
         - name: tmp

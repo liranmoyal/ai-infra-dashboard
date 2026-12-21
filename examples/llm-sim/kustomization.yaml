@@ -1,0 +1,6 @@
+# Sandbox traffic simulator: oc apply -k examples/llm-sim (needs Secret litellm-sim-keys, see llm-sim.yaml).
+resources: [llm-sim.yaml]
+configMapGenerator:
+  - name: llm-sim
+    namespace: llm-sim
+    files: [sim.py]

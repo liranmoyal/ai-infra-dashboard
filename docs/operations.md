@@ -178,6 +178,18 @@ LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)).
   to a model server, its GPUs and the namespace's `client`. A backend on another URL (a Route, MaaS, llm-d) is not joined.
   GPUs held per key = its share of the server's answered requests times the server's GPUs (requests, not tokens).
 
+## Sandbox playground
+
+A full demo environment for a sandbox, not for production. Each file's header has its commands.
+
+| Example | What it adds |
+| --- | --- |
+| [litellm](../examples/litellm/litellm.yaml) | LiteLLM gateway in front of the KServe and llm-d models. |
+| [mattermost](../examples/mattermost/mattermost.yaml) | Chat. `/llm` ([bot](../examples/mattermost/llm-budget-bot.yaml)) answers a user's tokens, spend and budget left; a question in free text is answered by a model on OpenShift AI. The Mattermost username is the LiteLLM user ID. |
+| [llm-sim](../examples/llm-sim/llm-sim.yaml) | People with LiteLLM keys: steady, bursty, a tool-calling agent, a spammer with a small budget, a nightly batch, plus chat and `/llm` in Mattermost. |
+| [lifecycle](../examples/lifecycle/lifecycle.yaml) | Team namespaces and Kueue queues ([teams](../examples/lifecycle/teams.yaml)); batch jobs and notebooks that come and go. |
+| [alertmanager](../examples/alertmanager/alertmanager.yaml) | Alerts into the Mattermost `alerts` channel (Slack format to an incoming webhook). Run `install.sh` with `--alertmanager alertmanager:9093`. |
+
 ## Thresholds to tune
 
 Placeholders for the team to decide. After a rule change run `make check` and apply ([restart timing](install.md#upgrade-and-re-apply)).

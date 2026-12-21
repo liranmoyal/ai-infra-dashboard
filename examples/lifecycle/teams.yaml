@@ -1,0 +1,106 @@
+# Two sandbox teams for the lifecycle simulator (not production): namespaces labelled by client, a service account
+# per person with edit rights, and Kueue queues in one cohort so a team can borrow the other's idle quota.
+#   oc apply -f examples/lifecycle/teams.yaml
+# Needs Kueue (examples/kueue) and the nvidia-l4 ResourceFlavor from examples/kueue/queues.yaml.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-nlp
+  labels: {client: team-nlp, kueue.openshift.io/managed: "true"}
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: team-search
+  labels: {client: team-search, kueue.openshift.io/managed: "true"}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: alice, namespace: team-nlp}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: carol, namespace: team-nlp}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: bob, namespace: team-search}
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata: {name: dave, namespace: team-search}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: members-edit, namespace: team-nlp}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {kind: ServiceAccount, name: alice, namespace: team-nlp}
+  - {kind: ServiceAccount, name: carol, namespace: team-nlp}
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata: {name: members-edit, namespace: team-search}
+roleRef: {apiGroup: rbac.authorization.k8s.io, kind: ClusterRole, name: edit}
+subjects:
+  - {kind: ServiceAccount, name: bob, namespace: team-search}
+  - {kind: ServiceAccount, name: dave, namespace: team-search}
+---
+# CPU and memory on any node; GPUs keep the nvidia-l4 flavor.
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ResourceFlavor
+metadata:
+  name: default-flavor
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: team-nlp
+spec:
+  cohortName: ai-platform
+  namespaceSelector:
+    matchLabels: {client: team-nlp}
+  resourceGroups:
+    - coveredResources: [cpu, memory]
+      flavors:
+        - name: default-flavor
+          resources:
+            - {name: cpu, nominalQuota: "4"}
+            - {name: memory, nominalQuota: 8Gi}
+    - coveredResources: [nvidia.com/gpu]
+      flavors:
+        - name: nvidia-l4
+          resources:
+            - {name: nvidia.com/gpu, nominalQuota: "1"}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: ClusterQueue
+metadata:
+  name: team-search
+spec:
+  cohortName: ai-platform
+  namespaceSelector:
+    matchLabels: {client: team-search}
+  resourceGroups:
+    - coveredResources: [cpu, memory]
+      flavors:
+        - name: default-flavor
+          resources:
+            - {name: cpu, nominalQuota: "2"}
+            - {name: memory, nominalQuota: 4Gi}
+    - coveredResources: [nvidia.com/gpu]
+      flavors:
+        - name: nvidia-l4
+          resources:
+            # No GPU of its own: it borrows team-nlp's when that one is idle.
+            - {name: nvidia.com/gpu, nominalQuota: "0", borrowingLimit: "1"}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata: {name: default, namespace: team-nlp}
+spec: {clusterQueue: team-nlp}
+---
+apiVersion: kueue.x-k8s.io/v1beta2
+kind: LocalQueue
+metadata: {name: default, namespace: team-search}
+spec: {clusterQueue: team-search}

@@ -1,0 +1,47 @@
+# Sandbox noise for the dashboards and the Mattermost budget bot (not production). LiteLLM personas, each with its own
+# pattern (steady, bursty notebook, tool-calling agent, spammer with a tiny budget, nightly batch) and some direct vLLM
+# calls; if Secret mattermost-sim-users exists, the same people chat in Mattermost and run /llm. Code: sim.py.
+#   oc apply -k examples/llm-sim
+#   oc -n llm-sim logs deploy/llm-sim -f        # one line of counts per minute
+# Keys: Secret litellm-sim-keys, key keys.json = {"sim-alice-chat": "sk-...", ...}, one LiteLLM key per alias in sim.py.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: llm-sim
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-sim
+  namespace: llm-sim
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-sim}
+  template:
+    metadata:
+      labels: {app: llm-sim}
+    spec:
+      containers:
+        - name: sim
+          image: registry.access.redhat.com/ubi9/python-312
+          command: [python3, -u, /app/sim.py]
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {memory: 256Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts:
+            - {name: code, mountPath: /app}
+            - {name: keys, mountPath: /etc/sim/keys, readOnly: true}
+            - {name: mm, mountPath: /etc/sim/mm, readOnly: true}
+      volumes:
+        - name: code
+          configMap: {name: llm-sim}
+        - name: keys
+          secret: {secretName: litellm-sim-keys}
+        - name: mm
+          secret: {secretName: mattermost-sim-users, optional: true}

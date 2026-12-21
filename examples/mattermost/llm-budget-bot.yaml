@@ -1,0 +1,62 @@
+# /llm budget bot for Mattermost (sandbox, not production). Answers a user's LiteLLM tokens, spend and budget left.
+# Needs examples/mattermost/mattermost.yaml, a LiteLLM proxy_admin_viewer key and the slash command's token:
+#   oc -n mattermost create configmap llm-budget-bot --from-file=examples/mattermost/llm-budget-bot.py \
+#     --dry-run=client -o yaml | oc apply -f -
+#   oc -n mattermost create secret generic llm-budget-bot --from-literal=litellm-key=<viewer key> \
+#     --from-literal=slash-token=<token of the /llm slash command> --from-literal=chat-key=<LiteLLM key for questions>
+#   oc apply -f examples/mattermost/llm-budget-bot.yaml
+# The namespace is labelled as an OpenShift AI project, so the bot shows in the OpenShift AI dashboard:
+#   oc label ns mattermost opendatahub.io/dashboard=true && oc annotate ns mattermost openshift.io/display-name="Chat and budget bot"
+# Slash command URL: http://llm-budget-bot.mattermost.svc:8080/ (Mattermost must allow that host as an internal connection).
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: llm-budget-bot
+  namespace: mattermost
+  labels: {app: llm-budget-bot}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: llm-budget-bot}
+  template:
+    metadata:
+      labels: {app: llm-budget-bot}
+    spec:
+      containers:
+        - name: bot
+          image: registry.access.redhat.com/ubi9/python-312:latest
+          command: [python3, /app/llm-budget-bot.py]
+          env:
+            - {name: LITELLM_URL, value: "http://litellm.litellm.svc:4000"}
+            - name: LITELLM_KEY
+              valueFrom: {secretKeyRef: {name: llm-budget-bot, key: litellm-key}}
+            - name: MM_SLASH_TOKEN
+              valueFrom: {secretKeyRef: {name: llm-budget-bot, key: slash-token}}
+            # Questions go to this model, served on OpenShift AI, through LiteLLM with the bot's own key.
+            - {name: CHAT_MODEL, value: qwen25-05b-instruct}
+            - name: CHAT_KEY
+              valueFrom: {secretKeyRef: {name: llm-budget-bot, key: chat-key, optional: true}}
+          ports: [{containerPort: 8080, name: http}]
+          readinessProbe:
+            httpGet: {path: /, port: 8080}
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 128Mi}
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+            runAsNonRoot: true
+            seccompProfile: {type: RuntimeDefault}
+          volumeMounts: [{name: app, mountPath: /app}]
+      volumes:
+        - name: app
+          configMap: {name: llm-budget-bot}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: llm-budget-bot
+  namespace: mattermost
+spec:
+  selector: {app: llm-budget-bot}
+  ports: [{port: 8080, targetPort: 8080, name: http}]
