@@ -45,7 +45,7 @@ spec:
             {{- with $site }}
             - {name: MM_SERVICESETTINGS_SITEURL, value: {{ . | quote }}}
             {{- end }}
-            # mmctl --local inside the pod: admin tasks without a login (docs/addons.md).
+            # mmctl --local inside the pod: admin tasks without a login (docs/install.md (Add-ons)).
             - {name: MM_SERVICESETTINGS_ENABLELOCALMODE, value: "true"}
             - {name: MM_SERVICESETTINGS_ENABLECOMMANDS, value: "true"}
             - {name: MM_SERVICESETTINGS_ENABLEPOSTUSERNAMEOVERRIDE, value: "true"}

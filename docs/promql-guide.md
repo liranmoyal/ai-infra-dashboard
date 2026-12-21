@@ -922,7 +922,7 @@ and on ()
 - `* on (client, modelName) (sum_over_time(client_model:gpu_fully_counted:bool[1h] offset 1m) >= bool 59)`: and all the client's GPUs of this model counted in at least 59 minutes.
 - `and on () (minute() == 0)`: one sample per hour.
 
-Labels out: client, modelName. Pitfalls: The _v1 rule per model: a missed B300 GPU makes the B300 hour incomplete, not the client's L4 hour (unless the missed GPU's model is unknown). No sample = incomplete, never zero.
+Labels out: client, modelName. Pitfalls: The _v1 rule per model: a missed GPU of model A makes the model A hour incomplete, not the client's model B hour (unless the missed GPU's model is unknown). No sample = incomplete, never zero.
 
 ## dashboard.rules.yaml
 
@@ -2921,11 +2921,11 @@ unless ignoring (client)
 - `gpu:xid_new:code unless (... == 13 or ... == 137 or ... == 108 or ... == 147)`: every other new code, so an unknown code counts as hardware. 108 and 147 are IGNORE in NVIDIA's catalog and never alert.
 - `* on (UUID) group_left (client) gpu:owner:info`, `or on (UUID)` the plain code: the owner when known, and the alert still fires for a GPU with no owner series.
 
-Labels out: all DCGM labels (namespace and pod while a pod holds the GPU) plus client. Pitfalls: Codes checked against the NVIDIA XID catalogue: 48, 63, 64, 74, 79, 92, 95, 119, 120, 140, and on Blackwell 144-150 except 147 (NVLink5, replacing 74), 154, 155.
+Labels out: all DCGM labels (namespace and pod while a pod holds the GPU) plus client. Pitfalls: Codes checked against the NVIDIA XID catalogue: 48, 63, 64, 74, 79, 92, 95, 119, 120, 140, and on 144-150 except 147 (NVLink5, replacing 74), 154, 155.
 
 ### `GpuFabricManagerDown`
 
-Alert (critical). Alert: the NVLink fabric of a node's NVSwitch GPUs (HGX B300) is not up. Fires after 15m.
+Alert (critical). Alert: the NVLink fabric of a node's NVSwitch GPUs is not up. Fires after 15m.
 
 ```promql
   min by (node, hostname) (DCGM_FI_DEV_FABRIC_MANAGER_STATUS{job="dcgm-exporter"} > 0 != 3)
@@ -3063,7 +3063,7 @@ Labels out: DCGM labels. Pitfalls: Quiet without the overlay, and when every GPU
 
 ### `GpuNvlinkErrors`
 
-Alert (warning). Alert: a GPU has a steady rate of NVLink errors (NVLink GPUs such as B300). Fires after 30m.
+Alert (warning). Alert: a GPU has a steady rate of NVLink errors (GPUs with NVLink). Fires after 30m.
 
 ```promql
   (
@@ -3079,11 +3079,11 @@ Alert (warning). Alert: a GPU has a steady rate of NVLink errors (NVLink GPUs su
   topk by (UUID) (1, gpu:owner:info)
 ```
 
-- One branch per counter, each `max by (UUID, gpu, hostname, modelName, node) (rate(...[15m])) > 0.05`: DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL, _REPLAY_TOTAL, _RECOVERY_TOTAL (Hopper fields) and _RECOVERY_SUCCESSFUL_TOTAL (NVLink5), joined with `or`. `for: 30m`.
+- One branch per counter, each `max by (UUID, gpu, hostname, modelName, node) (rate(...[15m])) > 0.05`: DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL, _REPLAY_TOTAL, _RECOVERY_TOTAL (older NVLink fields) and _RECOVERY_SUCCESSFUL_TOTAL (NVLink5), joined with `or`. `for: 30m`.
 - `UUID!=""` keeps the per-GPU series; the per-link copies carry `gpu_uuid` and `nvlink` instead.
 - `* on (UUID) group_left (namespace, pod, client) gpu:owner:info`: who uses the GPU.
 
-Labels out: UUID, gpu, hostname, modelName, node, namespace, pod, client. Pitfalls: The 0.05 per second threshold is a tunable placeholder, per counter. GPUs without NVLink have no series. A counter reset (driver reload) is not counted. Names not checked on a B300.
+Labels out: UUID, gpu, hostname, modelName, node, namespace, pod, client. Pitfalls: The 0.05 per second threshold is a tunable placeholder, per counter. GPUs without NVLink have no series. A counter reset (driver reload) is not counted. Names not checked on real NVLink5 hardware.
 
 ### `GpuNvlinkRecoveryFailed`
 
@@ -3095,7 +3095,7 @@ increase(DCGM_FI_DEV_NVLINK_RECOVERY_FAILED_TOTAL{job="dcgm-exporter", UUID!=""}
 
 - `increase(DCGM_FI_DEV_NVLINK_RECOVERY_FAILED_TOTAL{UUID!=""}[1h]) > 0`: an NVLink5 link recovery that did not bring the link back.
 
-Labels out: DCGM labels. Pitfalls: The link-down signal: dcgm-exporter 4.9 has no per-link up/down field. Resolves an hour after the last failure, even if the link stays down. Not checked on a B300.
+Labels out: DCGM labels. Pitfalls: The link-down signal: dcgm-exporter 4.9 has no per-link up/down field. Resolves an hour after the last failure, even if the link stays down. Not checked on real NVLink5 hardware.
 
 ### `FinalizedHourMissing`
 

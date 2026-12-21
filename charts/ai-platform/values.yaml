@@ -52,7 +52,7 @@ addons:
     # The existing LiteLLM, as the bot pod reaches it.
     litellmUrl: http://litellm.litellm.svc:4000
     # Secret in the Mattermost namespace with keys litellm-key (a proxy_admin_viewer key), slash-token (the /llm
-    # command's token) and chat-key (a LiteLLM key for questions); made by hand, docs/addons.md.
+    # command's token) and chat-key (a LiteLLM key for questions); made by hand, docs/install.md (Add-ons).
     existingSecret: llm-budget-bot
     # LiteLLM model for free-text questions; empty = the table only.
     chatModel: ""

@@ -1,6 +1,6 @@
 # Add-ons around ai-infra-dashboard. Defaults = production on a closed network that already runs LiteLLM and
 # Mattermost: only the /llm budget bot. values-sandbox.yaml turns on LiteLLM, Mattermost and the simulators too.
-# docs/addons.md: install, Argo CD, secrets, runtime steps (keys, slash command, users).
+# docs/install.md (Add-ons): install, Argo CD, secrets, runtime steps (keys, slash command, users).
 
 global:
   # openshift (Route, restricted SCC picks the UID) or kubernetes (Ingress, podSecurityContext below).

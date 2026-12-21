@@ -1,4 +1,4 @@
-# Switch the Mattermost of mattermost.yaml to Enterprise Edition from a tar (load-image.yaml puts it in the internal
+# Switch the Mattermost of the add-ons chart to Enterprise Edition from a tar (load-image.yaml puts it in the internal
 # registry). Enterprise gets its own database and files here: a Mattermost database cannot go back to an older
 # version (12.1 Team -> 11.1 Enterprise), so the old Postgres is scaled to 0 and its PVC kept for a rollback.
 # Same version or newer than the running one: skip this file and only change the image.
@@ -8,7 +8,7 @@
 #   oc -n mattermost set image deploy/mattermost mattermost=image-registry.openshift-image-registry.svc:5000/mattermost/mattermost-enterprise@$D
 #   oc -n mattermost set env deploy/mattermost 'MM_SQLSETTINGS_DATASOURCE=postgres://mattermost:$(DB_PASSWORD)@postgres-ee:5432/mattermost?sslmode=disable&connect_timeout=10'
 #   oc -n mattermost set volume deploy/mattermost --add --overwrite --name=data -t pvc --claim-name=mattermost-ee-data
-# Then the team, users, /llm and alerts webhook again (docs/addons.md, "Mattermost"), and the license:
+# Then the team, users, /llm and alerts webhook again (docs/install.md (Add-ons), "Mattermost"), and the license:
 #   oc -n mattermost create secret generic mattermost-license --from-file=license=<file>.mattermost-license
 #   oc -n mattermost extract secret/mattermost-license --keys=license --to=- \
 #     | oc -n mattermost exec -i deploy/mattermost -- mmctl --local license upload /dev/stdin   # image has no shell

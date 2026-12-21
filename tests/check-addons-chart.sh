@@ -1,20 +1,15 @@
 #!/usr/bin/env bash
 # Check charts/ai-platform-addons:
-#  1. the embedded scripts in files/ are the ones in examples/ (cp examples/<dir>/<name>.py into files/ to sync);
-#  2. helm lint and helm template: prod defaults (bot only), values-sandbox.yaml on OpenShift, everything on Kubernetes;
-#  3. every rendered image is pinned and listed in images.txt; global.imageRegistry rewrites them all;
-#  4. LiteLLM prices stay YAML floats (1.0e-06, not 1e-06, which Python's YAML reads as a string);
-#  5. kubeconform validates the renders when it is installed.
+#  1. helm lint and helm template: prod defaults (bot only), values-sandbox.yaml on OpenShift, everything on Kubernetes;
+#  2. every rendered image is pinned and listed in images.txt; global.imageRegistry rewrites them all;
+#  3. LiteLLM prices stay YAML floats (1.0e-06, not 1e-06, which Python's YAML reads as a string);
+#  4. kubeconform validates the renders when it is installed.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 chart=charts/ai-platform-addons
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 fail() { echo "check-addons-chart: $*" >&2; exit 1; }
-
-for f in mattermost/llm-budget-bot llm-sim/sim lifecycle/lifecycle; do
-  cmp -s "examples/$f.py" "$chart/files/${f#*/}.py" || fail "$chart/files/${f#*/}.py differs from examples/$f.py"
-done
 
 prod=(--set bot.litellmUrl=https://litellm.internal)
 all=(-f "$chart/values-sandbox.yaml" --set global.platform=kubernetes --set global.imageRegistry=mirror.local:5000

@@ -1,5 +1,5 @@
-# Target GPU models (L40, RTX 6000 Ada, RTX PRO 6000 Blackwell Server Edition,
-# HGX B300) with synthetic series in each model's label shape: dcgm-exporter
+# Sample GPU models (nothing is hard-coded: any modelName DCGM reports works; these
+# four mix PCIe, MIG and NVLink label shapes) with synthetic series in each model's label shape: dcgm-exporter
 # 4.9 labels as in fixtures/dcgm.prom plus the scrape labels job, instance and
 # node. modelName strings are what nvidia-smi / NVML report for these cards
 # (docs/operations.md, "GPU models"). Never seen on the real hardware: these tests show the

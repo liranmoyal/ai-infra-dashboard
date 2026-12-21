@@ -226,7 +226,7 @@ if [ -n "$BOT" ]; then
   [ -z "$det_BOT_NAMESPACE" ] || log "Mattermost: add llm-budget-bot.$BOT_NS.svc to ServiceSettings.AllowedUntrustedInternalConnections; slash command URL http://llm-budget-bot.$BOT_NS.svc:8080/"
 fi
 if ! check_secrets >&2; then
-  [ -n "$DRY" ] || die "the Secrets above are missing or incomplete (create them first: docs/addons.md, docs/install.md)"
+  [ -n "$DRY" ] || die "the Secrets above are missing or incomplete (create them first: docs/install.md (Add-ons), docs/install.md)"
   log "dry run: continuing without them"
 fi
 bot_render() {

@@ -9,6 +9,6 @@ WARNING: bot.litellmUrl is empty, the bot calls http://litellm.{{ .Values.litell
 Budget bot: http://llm-budget-bot.{{ .Values.bot.namespace.name }}.svc:8080/ is the slash command URL (Secret {{ .Values.bot.existingSecret }} first).
 {{- end }}
 {{- if .Values.mattermost.enabled }}
-Mattermost: namespace {{ .Values.mattermost.namespace.name }}. Create the admin, team and /llm command with mmctl: docs/addons.md.
+Mattermost: namespace {{ .Values.mattermost.namespace.name }}. Create the admin, team and /llm command with mmctl: docs/install.md (Add-ons).
 {{- end }}
-Secrets are never printed. Runtime steps (LiteLLM metrics key, bot Secret, users): docs/addons.md.
+Secrets are never printed. Runtime steps (LiteLLM metrics key, bot Secret, users): docs/install.md (Add-ons).

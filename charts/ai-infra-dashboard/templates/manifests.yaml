@@ -11612,31 +11612,31 @@ data:
                                 "text": "137: NVLink privilege error (illegal peer access)"
                               },
                               "144": {
-                                "text": "144: NVLink5 error (Blackwell, replaces 74)"
+                                "text": "144: NVLink5 error"
                               },
                               "145": {
-                                "text": "145: NVLink5 error (Blackwell, replaces 74)"
+                                "text": "145: NVLink5 error"
                               },
                               "146": {
-                                "text": "146: NVLink5 error (Blackwell, replaces 74)"
+                                "text": "146: NVLink5 error"
                               },
                               "147": {
                                 "text": "147: Ignored by NVIDIA (not fatal)"
                               },
                               "148": {
-                                "text": "148: NVLink5 error (Blackwell, replaces 74)"
+                                "text": "148: NVLink5 error"
                               },
                               "149": {
-                                "text": "149: NVLink5 error (Blackwell, replaces 74)"
+                                "text": "149: NVLink5 error"
                               },
                               "150": {
-                                "text": "150: NVLink5 error (Blackwell, replaces 74)"
+                                "text": "150: NVLink5 error"
                               },
                               "154": {
                                 "text": "154: GPU recovery action changed"
                               },
                               "155": {
-                                "text": "155: Hardware or driver error (Blackwell)"
+                                "text": "155: Hardware or driver error"
                               }
                             }
                           }
@@ -13159,7 +13159,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: grafana-dashboards-k2fd282m8c
+  name: grafana-dashboards-b2c7bdf85g
   namespace: {{ $.Release.Namespace }}
 {{- if (eq (include "aid.platform" $) "openshift") }}
 ---
@@ -13395,7 +13395,7 @@ data:
           # (time-slicing with renameByDefault) are silently left out otherwise.
           # MIG with the single strategy keeps the resource name nvidia.com/gpu, so
           # it is caught from DCGM instead: series with a GPU_I_ID (GPU instance)
-          # label exist only when a GPU is in MIG mode (B300, RTX PRO 6000 Blackwell).
+          # label exist only when a GPU is in MIG mode.
           - alert: GpuResourceNotCounted
             expr: |2
                   group by (node, resource) (
@@ -13452,7 +13452,7 @@ data:
           # one application is affected, reset the GPU when convenient), context
           # switch timeout (109: evaluate together with 154; a hardware XID on the
           # same GPU inhibits this alert) and NVLink privilege error (an illegal
-          # peer-to-peer access, NVLink GPUs such as B300): the workload layer.
+          # peer-to-peer access, NVLink GPUs): the workload layer.
           - alert: GpuXidApplication
             expr: |2
                   (
@@ -13483,10 +13483,10 @@ data:
 
           # Alert: a GPU reported a hardware or driver XID (every code except the application
           # set 13, 31, 43, 45, 94, 109, 137 and the ignored 108 and 147).
-          # Includes 48 (double-bit ECC), 63/64 (row remapping), 74 (NVLink, before
-          # Blackwell), 79 (fallen off the bus), 92 (high single-bit ECC), 95
-          # (uncontained ECC), 119/120 (GSP), 140, 144-150 except 147 (NVLink5 on
-          # Blackwell), 154 (recovery action changed). NVIDIA's catalog marks 108 and
+          # Includes 48 (double-bit ECC), 63/64 (row remapping), 74 (NVLink, older
+          # generations), 79 (fallen off the bus), 92 (high single-bit ECC), 95
+          # (uncontained ECC), 119/120 (GSP), 140, 144-150 except 147 (NVLink5,
+          # newer generations), 154 (recovery action changed). NVIDIA's catalog marks 108 and
           # 147 IGNORE (not fatal), so they never alert. An unknown code counts as hardware.
           # namespace and pod come from DCGM (set while a pod holds the GPU), client from gpu:owner:info,
           # so Alertmanager can inhibit the same pod's symptoms. `or on (UUID)` keeps the alert when the
@@ -13529,12 +13529,12 @@ data:
               dashboard: /d/gpu-fleet/gpu-fleet?var-node={{ "{{" }} $labels.hostname }}&var-gpu={{ "{{" }} $labels.UUID }}
               runbook_url: https://github.com/liranmoyal/ai-infra-dashboard/blob/main/docs/runbooks.md#gpuxidhardware
 
-          # Alert: the NVLink fabric of a node's NVSwitch GPUs (HGX B300) is not up.
+          # Alert: the NVLink fabric of a node's NVSwitch GPUs is not up.
           # DCGM_FI_DEV_FABRIC_MANAGER_STATUS (dcgmFabricManagerStatus_t): 0 not
-          # supported (PCIe GPUs: L40, RTX), 1 not started, 2 starting, 3 success,
+          # supported (PCIe GPUs without NVSwitch), 1 not started, 2 starting, 3 success,
           # 4 failure, 5 unrecognized, 6 NVML too old. A GPU not registered with the
-          # fabric loses NVLink peer-to-peer, so multi-GPU pods fail or crawl. On HGX
-          # B200/B300 the GPU Operator driver pod runs Fabric Manager and nvlsm.
+          # fabric loses NVLink peer-to-peer, so multi-GPU pods fail or crawl. On NVSwitch
+          # systems the GPU Operator driver pod runs Fabric Manager and nvlsm.
           # Silenced during maintenance: a driver upgrade restarts Fabric Manager.
           - alert: GpuFabricManagerDown
             expr: |2
@@ -13706,12 +13706,12 @@ data:
               dashboard: /d/gpu-fleet/gpu-fleet?var-node={{ "{{" }} $labels.hostname }}&var-gpu={{ "{{" }} $labels.UUID }}
               runbook_url: https://github.com/liranmoyal/ai-infra-dashboard/blob/main/docs/runbooks.md#gpupcielinkdegraded
 
-          # Alert: a GPU has a steady rate of NVLink errors (NVLink GPUs such as B300).
+          # Alert: a GPU has a steady rate of NVLink errors (GPUs with NVLink).
           # PLACEHOLDER, tunable: 0.05 per second (about 90 in 30 minutes) for 30
           # minutes on any one of the data-link CRC, replay and recovery counters
-          # (Hopper fields) or the NVLink5 successful recoveries (Blackwell). One
+          # (older NVLink fields) or the NVLink5 successful recoveries. One
           # branch per counter: rate() over several names at once fails on equal
-          # label sets. GPUs without NVLink (L40, RTX) have none of these series and
+          # label sets. GPUs without NVLink have none of these series and
           # never alert. rate() reads a counter drop (driver reload) as a reset, not
           # as errors. UUID!="" keeps the per-GPU series and drops the per-link
           # copies (labels gpu_uuid, nvlink). Change rules/tests/gpu-models.test.yaml with it.
@@ -13740,7 +13740,7 @@ data:
               runbook_url: https://github.com/liranmoyal/ai-infra-dashboard/blob/main/docs/runbooks.md#gpunvlinkerrors
 
           # Alert: an NVLink5 link of a GPU failed to recover in the last hour (the link is likely down).
-          # DCGM_FI_DEV_NVLINK_RECOVERY_FAILED_TOTAL (NVLink5, Blackwell and newer)
+          # DCGM_FI_DEV_NVLINK_RECOVERY_FAILED_TOTAL (NVLink5 GPUs)
           # counts recoveries that did not bring the link back. dcgm-exporter 4.9
           # has no per-link up/down field (it only reads links that were up when it
           # started), so this counter is the link-down signal. increase() ignores a
@@ -16350,7 +16350,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: prometheus-rules-8f5tgdf4hc
+  name: prometheus-rules-bh7h2kf6bc
   namespace: {{ $.Release.Namespace }}
 {{- if and (eq (include "aid.platform" $) "openshift") $.Values.backup.enabled }}
 ---
@@ -16693,7 +16693,7 @@ spec:
           name: grafana-provisioning-{{ include "aid.data.grafana-provisioning-openshift" $ | sha256sum | trunc 10 }}
         name: provisioning
       - configMap:
-          name: grafana-dashboards-k2fd282m8c
+          name: grafana-dashboards-b2c7bdf85g
           optional: true
         name: dashboards
 {{- end }}
@@ -16827,7 +16827,7 @@ spec:
           name: grafana-provisioning-{{ include "aid.data.grafana-provisioning-kubernetes" $ | sha256sum | trunc 10 }}
         name: provisioning
       - configMap:
-          name: grafana-dashboards-k2fd282m8c
+          name: grafana-dashboards-b2c7bdf85g
           optional: true
         name: dashboards
 {{- end }}
@@ -17582,7 +17582,7 @@ spec:
           optional: true
           secretName: litellm-metrics-token
       - configMap:
-          name: prometheus-rules-8f5tgdf4hc
+          name: prometheus-rules-bh7h2kf6bc
           optional: true
         name: rules
   volumeClaimTemplates:
@@ -17720,7 +17720,7 @@ spec:
           optional: true
           secretName: litellm-metrics-token
       - configMap:
-          name: prometheus-rules-8f5tgdf4hc
+          name: prometheus-rules-bh7h2kf6bc
           optional: true
         name: rules
   volumeClaimTemplates:

@@ -14,7 +14,7 @@ spec:
         platform: openshift
         global:
           imageRegistry: SET-IN-SITE-YAML
-        # Helm lookup returns nothing under Argo CD: see docs/argocd.md, "Values to set".
+        # Helm lookup returns nothing under Argo CD: see docs/install.md, "Values to set".
         releaseImages: false
         maas: {gateway: ""}
         gpuOperatorNamespace: nvidia-gpu-operator

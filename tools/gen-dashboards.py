@@ -888,8 +888,8 @@ XID = {13: "Graphics engine exception", 31: "GPU memory page fault", 32: "Invali
        92: "High single-bit ECC error rate", 94: "Contained ECC error", 95: "Uncontained ECC error",
        108: "Ignored by NVIDIA (not fatal)", 109: "Context switch timeout (read with 154)",
        119: "GSP RPC timeout", 120: "GSP error", 137: "NVLink privilege error (illegal peer access)",
-       **{c: "NVLink5 error (Blackwell, replaces 74)" for c in range(144, 151)},
-       147: "Ignored by NVIDIA (not fatal)", 154: "GPU recovery action changed", 155: "Hardware or driver error (Blackwell)"}
+       **{c: "NVLink5 error" for c in range(144, 151)},
+       147: "Ignored by NVIDIA (not fatal)", 154: "GPU recovery action changed", 155: "Hardware or driver error"}
 XID_OVR = {"matcher": {"id": "byName", "options": "xid"},
            "properties": [{"id": "mappings", "value": [{"type": "value", "options": {
                str(k): {"text": f"{k}: {v}"} for k, v in XID.items()}}]}]}
@@ -932,7 +932,7 @@ def rhoai_maas(L):
 
 def with_node(expr):
     """Per-pod series plus the node the pod runs on (kube-state-metrics); without it the series stay, nodeless.
-    Assumes the Kubernetes node name equals the DCGM hostname (docs/limitations.md)."""
+    Assumes the Kubernetes node name equals the DCGM hostname (docs/operations.md)."""
     return (f"{expr} * on (namespace, pod) group_left (node) group by (namespace, pod, node) (kube_pod_info{{node!=\"\"}})"
             f" or on (namespace, pod) {expr}")
 

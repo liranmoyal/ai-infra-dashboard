@@ -5664,31 +5664,31 @@
                             "text": "137: NVLink privilege error (illegal peer access)"
                           },
                           "144": {
-                            "text": "144: NVLink5 error (Blackwell, replaces 74)"
+                            "text": "144: NVLink5 error"
                           },
                           "145": {
-                            "text": "145: NVLink5 error (Blackwell, replaces 74)"
+                            "text": "145: NVLink5 error"
                           },
                           "146": {
-                            "text": "146: NVLink5 error (Blackwell, replaces 74)"
+                            "text": "146: NVLink5 error"
                           },
                           "147": {
                             "text": "147: Ignored by NVIDIA (not fatal)"
                           },
                           "148": {
-                            "text": "148: NVLink5 error (Blackwell, replaces 74)"
+                            "text": "148: NVLink5 error"
                           },
                           "149": {
-                            "text": "149: NVLink5 error (Blackwell, replaces 74)"
+                            "text": "149: NVLink5 error"
                           },
                           "150": {
-                            "text": "150: NVLink5 error (Blackwell, replaces 74)"
+                            "text": "150: NVLink5 error"
                           },
                           "154": {
                             "text": "154: GPU recovery action changed"
                           },
                           "155": {
-                            "text": "155: Hardware or driver error (Blackwell)"
+                            "text": "155: Hardware or driver error"
                           }
                         }
                       }

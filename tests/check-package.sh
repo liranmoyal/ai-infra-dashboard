@@ -12,7 +12,7 @@ if command -v sha256sum >/dev/null 2>&1; then sum=sha256sum; else sum="shasum -a
 tar -xzf "$tgz" -C "$tmp"
 root=$(echo "$tmp"/ai-infra-dashboard-*)
 
-for p in install.sh manifests dashboards rules tools docs/promql-guide.md docs/runbooks.md docs/install.md docs/operations.md docs/limitations.md images.txt README.md charts/ai-platform-addons deploy/argocd; do
+for p in install.sh manifests dashboards rules tools docs/promql-guide.md docs/runbooks.md docs/install.md docs/operations.md images.txt README.md charts/ai-platform-addons deploy/argocd; do
   [ -e "$root/$p" ] || { echo "FAIL: $p missing from tarball" >&2; exit 1; }
 done
 [ -x "$root/install.sh" ] || { echo "FAIL: install.sh is not executable in the tarball" >&2; exit 1; }

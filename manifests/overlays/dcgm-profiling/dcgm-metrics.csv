@@ -1,4 +1,4 @@
-# Shipped default-counters.csv of dcgm-exporter 4.7.0-4.9.0 (GPU Operator 26.7.3) with DCGM_FI_PROF_SM_UTIL_RATIO, DCGM_FI_DEV_GPU_TEMP_SLOWDOWN_CELSIUS, DCGM_FI_DEV_GPU_TEMP_MARGIN_CELSIUS (temperature basis where slowdown is blank), DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS and DCGM_FI_DEV_FABRIC_MANAGER_STATUS (NVSwitch nodes), ECC double-bit counters (volatile, aggregate) and PCIe link generation and width, and the NVLink error and byte counters (B300) enabled. DCGM_FI_DEV_ROW_REMAP_PENDING is not in the exporter's default-counters.csv, so it stays off until checked on a node.
+# Shipped default-counters.csv of dcgm-exporter 4.7.0-4.9.0 (GPU Operator 26.7.3) with DCGM_FI_PROF_SM_UTIL_RATIO, DCGM_FI_DEV_GPU_TEMP_SLOWDOWN_CELSIUS, DCGM_FI_DEV_GPU_TEMP_MARGIN_CELSIUS (temperature basis where slowdown is blank), DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS and DCGM_FI_DEV_FABRIC_MANAGER_STATUS (NVSwitch nodes), ECC double-bit counters (volatile, aggregate) and PCIe link generation and width, and the NVLink error and byte counters (GPUs with NVLink) enabled. DCGM_FI_DEV_ROW_REMAP_PENDING is not in the exporter's default-counters.csv, so it stays off until checked on a node.
 # Format
 # If line starts with a '#' it is considered a comment
 # DCGM FIELD, Prometheus metric type, help message
@@ -97,20 +97,20 @@ DCGM_FI_DEV_ECC_DBE_AGG_TOTAL, counter, Total number of double-bit persistent EC
 # DCGM_FI_DEV_C2C_MAX_BANDWIDTH_BYTES_PER_SECOND, gauge, Maximum C2C bandwidth in bytes per second.
 
 # NVLink
-# NVLink rows below are on for the B300 (unverified on hardware). A GPU without NVLink returns blank values,
-# which dcgm-exporter 4.9.0 skips (internal/pkg/collector/gpu_collector.go toString), so L40 and RTX get no series.
+# NVLink rows below are on for GPUs with NVLink (unverified on hardware). A GPU without NVLink returns blank values,
+# which dcgm-exporter 4.9.0 skips (internal/pkg/collector/gpu_collector.go toString), so GPUs without NVLink get no series.
 # The NVLink5 counters (field IDs 1200-1219 in go-dcgm v1.4712.2 const_fields.go, "NVLink5+ only") are also read
 # per up link: those copies carry gpu_uuid and nvlink labels instead of UUID; the rules and panels use UUID!="".
-# NVLink error counters for pre-Hopper GPUs
+# NVLink error counters for older NVLink GPUs
 # DCGM_FI_DEV_NVLINK_CRC_FLIT_ERROR_TOTAL, counter, Total number of NVLink flow-control CRC errors across all lanes.
 # DCGM_FI_DEV_NVLINK_CRC_DATA_ERROR_TOTAL, counter, Total number of NVLink data CRC errors across all lanes.
 # DCGM_FI_DEV_NVLINK_REPLAY_ERROR_TOTAL,   counter, Total number of NVLink replay errors across all lanes.
 # DCGM_FI_DEV_NVLINK_RECOVERY_ERROR_TOTAL, counter, Total number of NVLink recovery errors across all lanes.
-# NVLink data-link error counters for Hopper GPUs
+# NVLink data-link error counters for NVLink4 GPUs
 DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL, counter, Total number of NVLink data-link CRC errors.
 DCGM_FI_DEV_NVLINK_RECOVERY_TOTAL,  counter, Total number of NVLink data-link recovery errors.
 DCGM_FI_DEV_NVLINK_REPLAY_TOTAL,    counter, Total number of NVLink data-link replay errors.
-# NVLink recovery counters for Blackwell and newer GPUs
+# NVLink recovery counters for NVLink5 GPUs
 DCGM_FI_DEV_NVLINK_RECOVERY_SUCCESSFUL_TOTAL, counter, Total number of successful NVLink recovery events across all links.
 DCGM_FI_DEV_NVLINK_RECOVERY_FAILED_TOTAL,     counter, Total number of failed NVLink recovery events across all links.
 # DCGM_FI_DEV_NVLINK_RECOVERY_EVENT_TOTAL,      counter, Total number of NVLink recovery events across all links.

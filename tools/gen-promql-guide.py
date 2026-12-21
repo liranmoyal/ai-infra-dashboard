@@ -399,7 +399,7 @@ EXPLAIN = {
                "and all the client's GPUs of this model counted in at least 59 minutes.",
                "`and on () (minute() == 0)`: one sample per hour."],
         labels="client, modelName",
-        pitfalls="The _v1 rule per model: a missed B300 GPU makes the B300 hour incomplete, not the client's L4 hour "
+        pitfalls="The _v1 rule per model: a missed GPU of model A makes the model A hour incomplete, not the client's model B hour "
                  "(unless the missed GPU's model is unknown). No sample = incomplete, never zero."),
     "gpu:fb_used:bytes": dict(
         steps=["A rename of `DCGM_FI_DEV_FB_USED_BYTES` (GPU memory in use), so the clients dashboard reads only "
@@ -892,7 +892,7 @@ EXPLAIN = {
                "and the alert still fires for a GPU with no owner series."],
         labels="all DCGM labels (namespace and pod while a pod holds the GPU) plus client",
         pitfalls="Codes checked against the NVIDIA XID catalogue: 48, 63, 64, 74, 79, 92, 95, 119, 120, 140, and on "
-                 "Blackwell 144-150 except 147 (NVLink5, replacing 74), 154, 155."),
+                 "144-150 except 147 (NVLink5, replacing 74), 154, 155."),
     "GpuMissingFromNode": dict(
         steps=["`kube_node_status_capacity - on (node) kube_node_status_allocatable`, both `resource=\"nvidia_com_gpu\"`, `> 0`: "
                "GPUs the device plugin keeps in the capacity but no longer offers.",
@@ -923,19 +923,19 @@ EXPLAIN = {
                  "Link generation is not alerted: it drops by design when a GPU idles."),
     "GpuNvlinkErrors": dict(
         steps=["One branch per counter, each `max by (UUID, gpu, hostname, modelName, node) (rate(...[15m])) > 0.05`: "
-               "DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL, _REPLAY_TOTAL, _RECOVERY_TOTAL (Hopper fields) and "
+               "DCGM_FI_DEV_NVLINK_CRC_ERROR_TOTAL, _REPLAY_TOTAL, _RECOVERY_TOTAL (older NVLink fields) and "
                "_RECOVERY_SUCCESSFUL_TOTAL (NVLink5), joined with `or`. `for: 30m`.",
                "`UUID!=\"\"` keeps the per-GPU series; the per-link copies carry `gpu_uuid` and `nvlink` instead.",
                "`* on (UUID) group_left (namespace, pod, client) gpu:owner:info`: who uses the GPU."],
         labels="UUID, gpu, hostname, modelName, node, namespace, pod, client",
         pitfalls="The 0.05 per second threshold is a tunable placeholder, per counter. GPUs without NVLink have no "
-                 "series. A counter reset (driver reload) is not counted. Names not checked on a B300."),
+                 "series. A counter reset (driver reload) is not counted. Names not checked on real NVLink5 hardware."),
     "GpuNvlinkRecoveryFailed": dict(
         steps=["`increase(DCGM_FI_DEV_NVLINK_RECOVERY_FAILED_TOTAL{UUID!=\"\"}[1h]) > 0`: an NVLink5 link "
                "recovery that did not bring the link back."],
         labels="DCGM labels",
         pitfalls="The link-down signal: dcgm-exporter 4.9 has no per-link up/down field. Resolves an hour after the "
-                 "last failure, even if the link stays down. Not checked on a B300."),
+                 "last failure, even if the link stays down. Not checked on real NVLink5 hardware."),
     "GpuFabricManagerDown": dict(
         steps=["`min by (node, hostname) (DCGM_FI_DEV_FABRIC_MANAGER_STATUS > 0 != 3)`: GPUs whose Fabric Manager "
                "status is neither 0 (not supported, PCIe GPUs) nor 3 (success).",

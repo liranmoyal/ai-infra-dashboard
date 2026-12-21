@@ -1,5 +1,5 @@
-# Sandbox: everything in one cluster, as examples/ runs it. helm install ... -f values-sandbox.yaml
-# Then the runtime steps of docs/addons.md (LiteLLM keys, Mattermost users, the /llm slash command).
+# Sandbox: everything in one cluster, helm install ... -f values-sandbox.yaml
+# Then the runtime steps of docs/install.md (Add-ons) (LiteLLM keys, Mattermost users, the /llm slash command).
 bot:
   namespace: {name: mattermost, create: false}   # next to Mattermost, which creates the namespace
   chatModel: qwen25-05b-instruct

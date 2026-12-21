@@ -209,9 +209,9 @@ site_wizard() {
     ask BOT_LITELLM_URL "LiteLLM URL as the bot pod reaches it."
     ask BOT_CHAT_MODEL "LiteLLM model for free-text questions (- = the table only)."
     while :; do
-      ask BOT_SECRET "Existing Secret in $BOT_NS with keys litellm-key, slash-token${BOT_MODEL:+, chat-key} (docs/addons.md)."
+      ask BOT_SECRET "Existing Secret in $BOT_NS with keys litellm-key, slash-token${BOT_MODEL:+, chat-key} (docs/install.md (Add-ons))."
       msg=$(secret_missing "$BOT_NS" "$BOT_SECRET" litellm-key slash-token ${BOT_MODEL:+chat-key}) && break
-      echo "  $msg: create it (docs/addons.md), then press Enter to check again" >&2
+      echo "  $msg: create it (docs/install.md (Add-ons)), then press Enter to check again" >&2
     done
   fi
 }

@@ -2,61 +2,38 @@
 
 [Label namespaces](#label-namespaces-by-client) · [GPU models](#gpu-models) · [Day-one checklist](#day-one-checklist) ·
 [Driver upgrades](#gpu-operator-driver-upgrades) · [Back up Prometheus B](#back-up-and-restore-prometheus-b) ·
-[Thresholds](#thresholds-to-tune) · Alerts: [runbooks.md](runbooks.md)
+[Thresholds](#thresholds-to-tune) · [Limitations](#limitations-what-is-not-verified) ·
+[Architecture](#architecture-and-status) · Alerts: [runbooks.md](runbooks.md)
 
 ## Label namespaces by client
 
-Usage goes to the namespace label `client`, else the annotation `openshift.io/requester`, else `client="unattributed"`
-(alert `NamespaceWithoutOwner`). Label every namespace that runs GPU workloads:
+Usage goes to namespace label `client`, else annotation `openshift.io/requester`, else `client="unattributed"` (alert `NamespaceWithoutOwner`).
 
 ```bash
 oc label namespace <name> client=<client-name>
-tools/attribute-namespaces.sh            # dry run: lists namespaces by source, changes nothing
-tools/attribute-namespaces.sh --apply    # labels namespaces that have only the requester annotation
+tools/attribute-namespaces.sh            # dry run: lists namespaces by source
+tools/attribute-namespaces.sh --apply    # labels namespaces with only the requester annotation
 ```
 
-Needs `oc`, `jq` and rights to read and label namespaces. `--apply` never overwrites a label and skips requester
-values that are not valid labels (such as emails): label those by hand. `--include-system` adds `openshift-*` and `kube-*`.
+`--apply` never overwrites a label and skips requester values that are not valid labels (emails): label those by hand. `--include-system` adds `openshift-*` and `kube-*`.
 
 ## GPU models
 
-Rules and dashboards hold no model names. Models, limits and profiling come from each GPU's own DCGM series, and
-thresholds are shares of each GPU's own limits. Seen live: L4 and Tesla T4 (`modelName` "Tesla T4"), multi-GPU pods,
-idle pods, free GPUs. A new GPU node's dcgm-exporter restarted 3 times until DCGM was up, then ran normally.
+Any NVIDIA GPU the GPU Operator's DCGM exporter exposes is counted, on every node. Rules and dashboards hold no model
+names or limits: `modelName`, memory, power and temperature limits come from each GPU's own DCGM labels and series,
+and thresholds are shares of each GPU's own limits. A new node needs no change.
 
-What NVIDIA documents for the target cards (checked 2026-12-14; the node label is `modelName` with dashes):
+| Capability | When missing |
+|---|---|
+| Profiling fields `DCGM_FI_PROF_*` (`dcgm-profiling` overlay) | Busy falls back to `GPU_UTIL`, `degraded="true"` |
+| Slowdown temperature | Slowdown = current + `DCGM_FI_DEV_GPU_TEMP_MARGIN_CELSIUS`; neither: `GpuTemperature` blind for that model |
+| NVLink counters (GPUs with NVLink) | No NVLink panels; PCIe-only GPUs never fire the NVLink alerts |
+| NVSwitch systems | `GpuFabricManagerDown`: status neither 0 (no fabric) nor 3 (success) for 15m |
+| MIG mode | `GpuResourceNotCounted` on series with `GPU_I_ID` |
 
-| `modelName` | Memory, power limit | Profiling (`DCGM_FI_PROF_*`) | Slowdown temperature | Other |
-|---|---|---|---|---|
-| `NVIDIA L40` | 48 GB, 300 W | Supported | Expected | PCIe, no NVLink, no MIG |
-| `NVIDIA RTX 6000 Ada Generation` | 48 GB, 300 W | Some fields reported missing; busy falls back to `degraded="true"` | Expected | Workstation card, not in the GPU Operator list |
-| `NVIDIA RTX PRO 6000 Blackwell Server Edition` | 96 GB, 400-600 W (cable can cap at 450 W) | Not stated | May be blank (margin instead) | GPU Operator supported; MIG up to 4 |
-| `NVIDIA B300 SXM6 AC` (some boards `... SXM6 PC`) | 275040 MiB (288 GB), 1100 W | Not stated. Keep `DCGM_FI_PROF_NVLINK_TX/RX_BYTES` off: dcgm-exporter 4.9.0 crashloops on B200 with them | May be blank | 8 GPUs per HGX node, NVSwitch, Fabric Manager and nvlsm in the driver pod, MIG up to 7 |
-
-"RTX 6000" is probably the RTX PRO 6000 Blackwell Server Edition. Both are handled the same way.
-
-What the rules do:
-
-- **Temperature**: without `DCGM_FI_DEV_GPU_TEMP_SLOWDOWN_CELSIUS`, slowdown = current +
-  `DCGM_FI_DEV_GPU_TEMP_MARGIN_CELSIUS`, so `GpuTemperature` keeps its 80/90% levels.
-- **`GpuFabricManagerDown`**: status neither 0 (PCIe cards) nor 3 (success) for 15 minutes. Without the fabric,
-  B300 GPUs lose peer-to-peer.
-- **XIDs** follow NVIDIA's catalog. 13, 31, 43, 45, 94, 109 and 137 hit one application and only warn
-  (`GpuXidApplication`). 108 and 147 are IGNORE and never alert. 144-150 (NVLink5), 154, 155 and unknown codes page as hardware.
-- **Overlay fields**: `GpuEccDoubleBit`, `GpuPcieLinkDegraded` (width below the widest GPU of the same model),
-  `GpuPcieReplays`, `GpuNvlinkErrors`, `GpuNvlinkRecoveryFailed` (critical). PCIe cards have no NVLink counters and
-  stay quiet. `DCGM_FI_DEV_ROW_REMAP_PENDING` stays off (not in default counters).
-- **Lost GPU**: `GpuMissingFromNode` (capacity above allocatable) and `GpuMissingFromMetrics` (fewer GPUs in DCGM
-  than capacity). Both skip nodes in maintenance or younger than 30 minutes.
-- **MIG** (single strategy keeps `nvidia.com/gpu`): `GpuResourceNotCounted` fires on series with `GPU_I_ID`.
-- **8 GPUs per node, multi-GPU pods**: allocation joins on GPU UUID. A GPU missing from DCGM shows in
-  `pod:gpu_uncounted:count` and `GpuNodeWithoutMetrics`.
-
-Only the hardware can confirm: exact `modelName` strings; profiling fields per card (and whether B300 GR_ENGINE counts
-both dies); slowdown vs margin; Fabric Manager values on B300; XID series labels in dcgm-exporter 4.9; MIG labels.
-
-Sources: DCGM field list and `dcgm_structs.h` (github.com/NVIDIA/DCGM), NVIDIA XID catalog, GPU Operator 26.7 notes,
-Fabric Manager guide, NVIDIA product pages, Oracle OCI B300 quick start.
+- Keep `DCGM_FI_PROF_NVLINK_TX/RX_BYTES` off: dcgm-exporter 4.9.0 crashloops with them on some NVLink systems.
+- **XIDs**: 13, 31, 43, 45, 94, 109, 137 only warn (`GpuXidApplication`); 108 and 147 never alert; 144-150, 154, 155 and unknown codes page as hardware.
+- **Lost GPU**: `GpuMissingFromNode`, `GpuMissingFromMetrics` skip nodes in maintenance or younger than 30 minutes. A GPU missing from DCGM shows in `pod:gpu_uncounted:count` and `GpuNodeWithoutMetrics`.
 
 ### Day-one checklist
 
@@ -66,64 +43,36 @@ About 10 minutes, read-only, after installing with the profiling overlay. Querie
 q() { oc -n ai-infra-monitoring exec prometheus-raw-0 -- promtool query instant http://localhost:9090 "$1"; }
 ```
 
-1. Exporter runs with the overlay: `oc -n nvidia-gpu-operator get pods -l app=nvidia-dcgm-exporter` (Running, no
-   restarts), then `oc -n nvidia-gpu-operator logs -l app=nvidia-dcgm-exporter --tail=300 | grep -i -E "profil|dcp|not supported|error"`.
-2. Models and counts: `q 'count by (modelName) (DCGM_FI_DEV_GPU_UTIL_RATIO{job="dcgm-exporter"})'` totals
-   `q 'sum(kube_node_status_capacity{resource="nvidia_com_gpu"})'`. Write the real `modelName` strings into the table above.
-3. Every field per model. Each count equals that model's GPU count from step 2:
+1. Exporter: `oc -n nvidia-gpu-operator get pods -l app=nvidia-dcgm-exporter` (no restarts); its log has no `profil|dcp|not supported|error` lines.
+2. Models and counts: `q 'count by (modelName) (DCGM_FI_DEV_GPU_UTIL_RATIO{job="dcgm-exporter"})'` totals `q 'sum(kube_node_status_capacity{resource="nvidia_com_gpu"})'`.
+3. Every field per model (each count equals that model's GPU count from step 2):
    ```bash
    q 'count by (modelName, __name__) ({job="dcgm-exporter", __name__=~"DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO|DCGM_FI_PROF_SM_UTIL_RATIO|DCGM_FI_DEV_FB_USED_BYTES|DCGM_FI_DEV_FB_CAPACITY_BYTES|DCGM_FI_DEV_BOARD_POWER_WATTS|DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS|DCGM_FI_DEV_GPU_TEMP_CELSIUS|DCGM_FI_DEV_GPU_TEMP_SLOWDOWN_CELSIUS|DCGM_FI_DEV_GPU_TEMP_MARGIN_CELSIUS|DCGM_FI_DEV_CLOCKS_EVENT_REASONS|DCGM_FI_DEV_FABRIC_MANAGER_STATUS"})'
    ```
-   GR_ENGINE missing: busy is `degraded="true"` for that model. Slowdown or margin: at least one per GPU. Fabric
-   Manager: B300 only. `DCGM_FI_DEV_XID_ERROR` has no series until a first XID.
-4. Derived series cover every GPU: `q 'count by (modelName, degraded) (gpu:busy:ratio)'` and
-   `q 'count by (modelName) (gpu:temperature_to_slowdown:ratio)'`. A model missing from the second has neither
-   slowdown nor margin: `GpuTemperature` is blind for it.
-5. Limits: `q 'max by (modelName) (DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS)'` (B300 about 1100, RTX PRO 450 or
-   600, L40 and RTX 6000 Ada 300) and `q 'max by (modelName) (DCGM_FI_DEV_FB_CAPACITY_BYTES)'`.
-6. Profiling is real: while a GPU job runs, `q 'max by (modelName) (DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO)'` is above 0
-   and below `q 'max by (modelName) (DCGM_FI_DEV_GPU_UTIL_RATIO)'`.
-7. B300 joins: `q 'count by (hostname, modelName) (DCGM_FI_DEV_GPU_UTIL_RATIO)'` is 8 per B300 node. With a multi-GPU
-   pod running, `q 'pod:gpu_uncounted:count > 0'` and `q 'gpu:allocated:share < 1'` are empty, and
-   `q 'count by (namespace, pod) (gpu:allocated:share)'` equals its GPU request.
-8. Fabric: `q 'DCGM_FI_DEV_FABRIC_MANAGER_STATUS != 0'` is 3 on every B300 GPU;
-   `oc -n nvidia-gpu-operator logs <driver pod> | grep -i -E "fabric|nvlsm"` on a B300 node shows both started.
-9. MIG is off: `q 'count by (node) ({job="dcgm-exporter", GPU_I_ID!=""})'` is empty.
-10. Pods are attached: `q 'count(DCGM_FI_DEV_GPU_UTIL_RATIO{pod!=""})'` equals `q 'sum(pod:gpu_requested:count)'`.
-11. NVLink (B300): `q 'count by (modelName, __name__) ({job="dcgm-exporter", UUID!="", __name__=~"DCGM_FI_DEV_NVLINK_.*_TOTAL"})'`
-    is 8 per B300 node for each field the card reports, and empty for L40 and RTX. Note which of `_CRC_ERROR`,
-    `_REPLAY`, `_RECOVERY` appear. During a multi-GPU job,
-    `q 'max by (modelName) (rate(DCGM_FI_DEV_NVLINK_TX_BYTES_TOTAL{UUID!=""}[5m]))'` is above 0 and the GPU fleet
-    "GPU-to-GPU links (NVLink)" row shows lines. `q 'count by (__name__) ({job="dcgm-exporter", nvlink!=""})'` shows the
-    per-link copies (up to 18 per GPU); drop them in the scrape config if the series count hurts. On the node,
-    `nvidia-smi nvlink -s` lists every link Active and `nvidia-smi nvlink -e` agrees with the counters.
+   GR_ENGINE missing: that model is `degraded="true"`. Slowdown or margin: at least one per GPU. Fabric Manager: NVSwitch systems only. `DCGM_FI_DEV_XID_ERROR` has no series until a first XID.
+4. Derived series cover every GPU: `q 'count by (modelName, degraded) (gpu:busy:ratio)'`; `q 'count by (modelName) (gpu:temperature_to_slowdown:ratio)'`. Limits match the spec sheet: `q 'max by (modelName) (DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS)'`, `q 'max by (modelName) (DCGM_FI_DEV_FB_CAPACITY_BYTES)'`.
+5. During a GPU job `q 'max by (modelName) (DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO)'` is above 0 and below `q 'max by (modelName) (DCGM_FI_DEV_GPU_UTIL_RATIO)'`.
+6. Joins: `q 'count(DCGM_FI_DEV_GPU_UTIL_RATIO{pod!=""})'` equals `q 'sum(pod:gpu_requested:count)'`; with a multi-GPU pod running, `q 'pod:gpu_uncounted:count > 0'` and `q 'gpu:allocated:share < 1'` are empty.
+7. NVSwitch systems: `q 'DCGM_FI_DEV_FABRIC_MANAGER_STATUS != 0'` is 3 on every GPU. MIG off (unless intended): `q 'count by (node) ({job="dcgm-exporter", GPU_I_ID!=""})'` is empty.
+8. NVLink (GPUs with NVLink): `q 'count by (modelName, __name__) ({job="dcgm-exporter", UUID!="", __name__=~"DCGM_FI_DEV_NVLINK_.*_TOTAL"})'` equals the GPU count per reported field (empty for PCIe-only). During a multi-GPU job `q 'max by (modelName) (rate(DCGM_FI_DEV_NVLINK_TX_BYTES_TOTAL{UUID!=""}[5m]))'` is above 0. `q 'count by (__name__) ({job="dcgm-exporter", nvlink!=""})'` shows per-link copies (up to 18 per GPU; drop them in the scrape config if the series count hurts). On the node `nvidia-smi nvlink -s` shows every link Active.
 
 ## GPU Operator driver upgrades
 
-Set `spec.driver.upgradePolicy.podDeletion.deleteEmptyDir: true` in the GPU Operator ClusterPolicy. KServe pods use
-`emptyDir`; without it the upgrade cannot evict them and gets stuck. This package does not apply it.
+Set `spec.driver.upgradePolicy.podDeletion.deleteEmptyDir: true` in the ClusterPolicy: KServe pods use `emptyDir` and block the upgrade otherwise. This package does not apply it.
 
-Known issue: RHAIIS vLLM 3.2.4 images crash with CUDA error 803 on driver 595.x. If model pods crash after a driver
-upgrade, check the driver version first.
+Known issue: RHAIIS vLLM 3.2.4 images crash with CUDA error 803 on driver 595.x. After a driver upgrade, check the driver version first.
 
 ## Back up and restore Prometheus B
 
-B (`prometheus-agg-0`, volume `data-prometheus-agg-0`) holds the only copy of up to six months of billing numbers. A
-cannot rebuild it after 30 days. Install the [backup overlay](install.md#back-up-prometheus-b) if storage has CSI
-snapshots. `PrometheusAggBackupStale` (warning) fires after 26 hours without a successful run.
+B (`prometheus-agg-0`, volume `data-prometheus-agg-0`) holds the only copy of up to six months of billing numbers; A cannot rebuild it after 30 days. With CSI snapshots install the [backup overlay](install.md#back-up-prometheus-b) (`PrometheusAggBackupStale` fires after 26 hours).
 
-- **Restore**: scale `prometheus-agg` to 0, create PVC `data-prometheus-agg-0` (same size and class) with
-  `dataSource: {apiGroup: snapshot.storage.k8s.io, kind: VolumeSnapshot, name: <snapshot>}`, scale back to 1. A PVC
-  from a snapshot was tested; the full swap was not.
-- **No snapshots**: use your storage tools, or
-  `oc -n ai-infra-monitoring exec prometheus-agg-0 -- tar cf - -C /prometheus . > prometheus-agg-backup.tar`.
-- Keep copies outside the cluster and practise a restore.
-- A keeps every finalized hour for `RETENTION_RAW` (30 days). Do not delete A's volume while B is missing hours.
+- **Restore**: scale `prometheus-agg` to 0, create PVC `data-prometheus-agg-0` (same size and class) with `dataSource: {apiGroup: snapshot.storage.k8s.io, kind: VolumeSnapshot, name: <snapshot>}`, scale to 1.
+- **No snapshots**: `oc -n ai-infra-monitoring exec prometheus-agg-0 -- tar cf - -C /prometheus . > prometheus-agg-backup.tar`. Keep copies outside the cluster and practise a restore.
+- A keeps finalized hours 30 days (`RETENTION_RAW`): do not delete its volume while B is missing hours.
 
 ### Re-sync Prometheus B from A
 
-Not run yet (follows the `promtool` docs). Use it when `FinalizedHourMissingInAgg` fires on B but
-`FinalizedHourMissing` does not fire on A: A has the hour, B never got it. Times are Unix milliseconds, a little wider than the gap:
+When `FinalizedHourMissingInAgg` fires but `FinalizedHourMissing` does not (A has the hour). Times are Unix milliseconds, a little wider than the gap:
 
 ```bash
 NS=ai-infra-monitoring; FROM=<start-ms>; TO=<end-ms>
@@ -134,29 +83,22 @@ oc -n $NS exec prometheus-agg-0 -- promtool tsdb create-blocks-from openmetrics 
 oc -n $NS exec prometheus-agg-0 -- rm /prometheus/finalized.om
 ```
 
-B loads the blocks itself and merges overlaps at the next compaction. Check the hour on the GPU clients dashboard.
+B merges overlaps at the next compaction. Check the hour on the GPU clients dashboard.
 
 ## LiteLLM gateway
 
-Optional. vLLM does not know who sends a request; LiteLLM in front of it does. When it runs, A scrapes job
-`litellm` and the "Gateway (LiteLLM)" row of Serving and platform fills (per key requests, tokens, errors, 429s,
-spend, backend failures). Alerts: LlmUserSpamming, LlmUserRateLimited, LlmBudgetNearlyExhausted,
-LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)). Without LiteLLM nothing fires.
+Optional. A scrapes job `litellm`; row "Gateway (LiteLLM)" of Serving fills; alerts LlmUserSpamming, LlmUserRateLimited, LlmBudgetNearlyExhausted, LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)). Without LiteLLM nothing fires.
 
-1. Enable metrics in LiteLLM's `config.yaml`. `prometheus_exclude_labels` is optional: it drops caller-set or personal
-   labels. Do not use `prometheus_metrics_config`: it emits only the metrics it lists.
+1. Enable metrics (do not use `prometheus_metrics_config`: it emits only what it lists):
 
    ```yaml
    litellm_settings:
      callbacks: ["prometheus"]
-     prometheus_initialize_budget_metrics: true   # budget gauges for every key and team, not only active ones
-     prometheus_exclude_labels: [end_user, user_agent, client_ip, user_email]
+     prometheus_initialize_budget_metrics: true   # budget gauges for every key and team
+     prometheus_exclude_labels: [end_user, user_agent, client_ip, user_email]   # optional
    ```
 
-2. From LiteLLM v1.85.0, `/metrics` needs an API key, and in v1.114 only an admin role passes (a plain key gets 401).
-   Use a read-only admin: create user `metrics-reader` with role `proxy_admin_viewer`, then a key for it, with the
-   master key (UI: Internal Users, or the API below), and store the key. The Secret is needed even with
-   `require_auth_for_metrics_endpoint: false`; then any value works.
+2. From v1.85.0 `/metrics` needs an API key; in v1.114 only an admin role passes (401 otherwise). Create a read-only admin and store its key. The Secret is needed even with `require_auth_for_metrics_endpoint: false`.
 
    ```bash
    curl -s $LITELLM/user/new -H "Authorization: Bearer $MASTER_KEY" -H 'Content-Type: application/json' \
@@ -166,90 +108,121 @@ LiteLLMDeploymentFailing, LiteLLMDown ([runbooks](runbooks.md#llmuserspamming)).
    oc -n ai-infra-monitoring create secret generic litellm-metrics-token --from-file=token=./litellm-key.txt
    ```
 
-   The key goes only to pods in the LiteLLM namespace. If the target stays down, restart `prometheus-raw-0`.
-3. `install.sh` finds the namespace from a Deployment labelled `app.kubernetes.io/name=litellm`, else the job uses
-   `litellm`. It scrapes container port 4000.
+   If the target stays down, restart `prometheus-raw-0`.
+3. `install.sh` finds the namespace from a Deployment labelled `app.kubernetes.io/name=litellm`, else uses `litellm`; port 4000.
 
-- Licence: some LiteLLM pages mark the `prometheus` callback "Enterprise only". Check yours.
-- The budget alert needs keys or teams with a `max_budget`.
-- Alerts and panels are per LiteLLM key. A LiteLLM team is not the `client` label and nothing joins them. Name teams after clients.
-- Request path (row "Request path: who, model, GPU"): LiteLLM's `api_base` names the KServe service
-  (`http://<isvc>[-predictor].<namespace>.svc...`) or the llm-d inference gateway path (`https://<gateway>/<namespace>/<isvc>/v1`),
-  and the pods are named `<isvc>-predictor-...` (KServe) or `<isvc>-kserve-<hash>-<hash>` (llm-d). That joins each key
-  to a model server, its GPUs and the namespace's `client`. A backend on another URL (a Route, MaaS) is not joined.
-  GPUs held per key = its share of the server's answered requests times the server's GPUs (requests, not tokens).
+- The `prometheus` callback may be "Enterprise only"; the budget alert needs a `max_budget`. Alerts are per key; a LiteLLM team is not the `client` label: name teams after clients.
+- Row "Request path: who, model, GPU" joins a key to its server by `api_base` (KServe service or llm-d gateway path); other URLs (a Route, MaaS) are not joined.
 
 ## Sandbox playground
 
-A full demo environment for a sandbox, not for production. Each file's header has its commands.
-
-| Example | What it adds |
-| --- | --- |
-| [litellm](../examples/litellm/litellm.yaml) | LiteLLM gateway in front of the KServe and llm-d models. |
-| [mattermost](../examples/mattermost/mattermost.yaml) | Chat. `/llm` ([bot](../examples/mattermost/llm-budget-bot.yaml)) answers a user's tokens, spend and budget left; a question in free text is answered by a model on OpenShift AI. The Mattermost username is the LiteLLM user ID. |
-| [llm-sim](../examples/llm-sim/llm-sim.yaml) | People with LiteLLM keys: steady, bursty, a tool-calling agent, a spammer with a small budget, a nightly batch, plus chat and `/llm` in Mattermost. |
-| [lifecycle](../examples/lifecycle/lifecycle.yaml) | Team namespaces and Kueue queues ([teams](../examples/lifecycle/teams.yaml)); batch jobs and notebooks that come and go. |
-| [alertmanager](../examples/alertmanager/alertmanager.yaml) | Alerts into the Mattermost `alerts` channel (Slack format to an incoming webhook). Run `install.sh` with `--alertmanager openshift,alertmanager` (port 9093 by default). |
+Demo only, chart `charts/ai-platform-addons`: [litellm](../charts/ai-platform-addons/templates/litellm.yaml) gateway; [mattermost](../charts/ai-platform-addons/templates/mattermost.yaml) with `/llm` [bot](../charts/ai-platform-addons/templates/bot.yaml) ([script](../charts/ai-platform-addons/files/llm-budget-bot.py); Mattermost username = LiteLLM user ID); [llm-sim](../charts/ai-platform-addons/templates/llm-sim.yaml) simulated users ([script](../charts/ai-platform-addons/files/sim.py)); [lifecycle](../charts/ai-platform-addons/templates/lifecycle.yaml) and [teams](../charts/ai-platform-addons/templates/teams.yaml) namespaces, Kueue queues, jobs ([script](../charts/ai-platform-addons/files/lifecycle.py)); [alertmanager](../examples/alertmanager/alertmanager.yaml) into Mattermost (`install.sh --alertmanager openshift,alertmanager`, port 9093).
 
 ## Thresholds to tune
 
-Placeholders for the team to decide. After a rule change run `make check` and apply ([restart timing](install.md#upgrade-and-re-apply)).
+After a rule change run `make check` and apply ([restart timing](install.md#upgrade-and-re-apply)).
 
-| What | Where | Default |
-| --- | --- | --- |
-| `ClientGpuIdle` | `rules/alerts.rules.yaml` (and `rules/tests/alerts.test.yaml`) | `idle_threshold` 0.05, `idle_for` 2h |
-| `WorkbenchGpuIdle` | `rules/rhoai.rules.yaml` (and `rules/tests/rhoai.test.yaml`) | busy below 0.05 for 2h; keep at or below your workbench idle-culling timeout |
-| `MaasRateLimited` | `rules/rhoai.rules.yaml` | over 0.2 of checked requests refused for 15m |
-| `MaasGatewayErrors` | `rules/rhoai.rules.yaml` | over 5% 5xx with over 0.1 requests per second, 10m |
-| `RhoaiComponentNotReady`, `InferenceServiceNotReady` | `rules/rhoai.rules.yaml` | 15m; raise it if large models load slowly |
-| Serving success SLO | `serving:slo:ratio`, top of `rules/serving.rules.yaml` | 99% |
-| Serving latency SLO | `serving:latency_slo:ratio`; limits are `le` literals in the two `*_good` records | 95%; 2.5 s time to first token, 0.1 s inter-token. Set per workload |
-| `GpuNvlinkErrors` | `rules/alerts.rules.yaml` | 0.05 errors per second on one counter for 30 minutes |
-| `GpuPcieReplays` | `rules/alerts.rules.yaml` | 0.05 replays per second |
-| Capacity levels | `capacity:warning:ratio`, `capacity:critical:ratio` in `rules/capacity.rules.yaml` | 80%, 90% |
-| `VllmMetricsMissing` image match | `vllm\|llm-d` regex in `rules/health.rules.yaml` | change if your image has another name |
-| "Reserved but doing nothing" colour | GPU fleet dashboard (`tools/gen-dashboards.py`) | orange at 0.5 GPUs fleet-wide |
-| `LlmUserSpamming` | `rules/gateway.rules.yaml` (and `rules/tests/gateway.test.yaml`) | 10x the key's daily average and above 1 request per second, 10 minutes |
-| `LlmUserRateLimited` | `rules/gateway.rules.yaml` | over 20% of a key's requests refused (429), above 0.05 requests per second, 15 minutes |
-| `LlmBudgetNearlyExhausted` | `rules/gateway.rules.yaml` | under 10% of budget left |
-| `LiteLLMDeploymentFailing` | `rules/gateway.rules.yaml` | 0.05 failures per second from one deployment, 10 minutes |
-| Price per GPU-hour (Cost row) | `gpu_hour_price` variable on the GPU clients dashboard; to keep it, change the default in `tools/gen-dashboards.py` or save a copy | 0 (costs hidden) |
-| `LlamaStackNotReady`, `GuardrailsOrchestratorNotReady` | `rules/llamastack.rules.yaml` | 15 minutes not Ready |
+| Alert / setting | Default (file in `rules/`) |
+| --- | --- |
+| `ClientGpuIdle` (`alerts.rules.yaml`) | `idle_threshold` 0.05, `idle_for` 2h |
+| `WorkbenchGpuIdle` (`rhoai`) | busy under 0.05 for 2h; keep at or below your idle-culling timeout |
+| `MaasRateLimited` / `MaasGatewayErrors` (`rhoai`) | over 0.2 refused, 15m / over 5% 5xx and 0.1 req/s, 10m |
+| `RhoaiComponentNotReady`, `InferenceServiceNotReady` (`rhoai`) | 15m (raise for slow model loads) |
+| Serving SLOs (`serving`) | `serving:slo:ratio` 99%; `serving:latency_slo:ratio` 95% with 2.5 s TTFT and 0.1 s inter-token (`le` literals in the `*_good` records) |
+| `GpuNvlinkErrors` / `GpuPcieReplays` (`alerts`) | 0.05 per second (NVLink: 30m) |
+| Capacity (`capacity`) | `capacity:warning:ratio` 80%, `capacity:critical:ratio` 90% |
+| `VllmMetricsMissing` (`health`) | `vllm\|llm-d` image regex; change for other names |
+| `LlmUserSpamming` (`gateway`) | 10x daily average and over 1 req/s, 10m |
+| `LlmUserRateLimited` (`gateway`) | over 20% 429, over 0.05 req/s, 15m |
+| `LlmBudgetNearlyExhausted` / `LiteLLMDeploymentFailing` (`gateway`) | under 10% left / 0.05 failures/s, 10m |
+| `LlamaStackNotReady`, `GuardrailsOrchestratorNotReady` (`llamastack`) | 15m |
+| Price per GPU-hour | `gpu_hour_price` variable on GPU clients (default 0, costs hidden); keep by changing the default in `tools/gen-dashboards.py` |
+| "Reserved but doing nothing" colour | GPU fleet (`tools/gen-dashboards.py`): orange at 0.5 GPUs |
 
-- Llama Stack and the Guardrails Orchestrator publish no Prometheus metrics in 3.4 (OTLP push), so only the custom
-  resource phase is watched (`config/ksm-crs.yaml`; table in the Serving row "Llama Stack and Guardrails"). For
-  request metrics, push OTLP to a collector and add a scrape job. Detector models are attributed by namespace.
-- The `llm-d-epp` job drops the `model_name` label and fails the scrape above 5000 series. The `litellm` job fails
-  above 20000 series (LiteLLMDown fires); `prometheus_exclude_labels` keeps it far below.
+Tests for these are in `rules/tests/`.
+
+- Llama Stack and Guardrails Orchestrator publish no Prometheus metrics in 3.4 (OTLP push); only the CR phase is watched (`config/ksm-crs.yaml`). For request metrics push OTLP to a collector and add a scrape job.
+- Scrape limits: `llm-d-epp` drops `model_name` and fails above 5000 series; `litellm` fails above 20000 (LiteLLMDown fires).
 
 ## OpenShift AI and Models-as-a-Service
 
-OpenShift AI's own monitoring (DSCInitialization `monitoring`, the MaaS usage dashboard) is neither needed nor
-duplicated. Per-user usage history and chargeback CSV stay there. This stack correlates the same counters with GPUs and clients.
+OpenShift AI's own monitoring and MaaS usage dashboard are not duplicated (per-user history and chargeback CSV stay there).
 
-- **Suite state** (`manifests/base/config/ksm-crs.yaml`): DataScienceCluster `<Component>Ready` conditions,
-  InferenceService and LLMInferenceService `Ready`, RayCluster state. `rhoai_object:ready:bool` joins them with the
-  client; the row "OpenShift AI and MaaS" lists what is not ready. A missing CRD is skipped until it appears.
-- **What holds a GPU**: the Workload column of "Which GPUs each team holds" tells `workbench`, `inference`, `ray`,
-  `training`, `other` apart from pod labels (`notebook-name`, `ray.io/cluster`, `training.kubeflow.org/job-name`,
-  `jobset.sigs.k8s.io/jobset-name`). `WorkbenchGpuIdle` names the idle workbench.
-- **MaaS** (optional jobs `maas-limitador`, `maas-authorino`, `maas-gateway`): tokens and requests per subscription
-  (`authorized_hits`, `authorized_calls`), refusals (`limited_calls`), requests and 5xx at the `maas-default-gateway`
-  Envoy. A user label needs MaaS `captureUser` (off by default, GDPR). Subscriptions are not mapped to clients.
-- Not covered: Data Science Pipelines, Model Registry, TrustyAI/Guardrails and Llama Stack objects beyond their
-  DataScienceCluster condition; Training jobs and RayJobs beyond the GPUs their pods hold; Authorino latency (`up` only).
+- **Suite state** (`manifests/base/config/ksm-crs.yaml`): DataScienceCluster `<Component>Ready`, InferenceService, LLMInferenceService, RayCluster; row "OpenShift AI and MaaS". A missing CRD is skipped.
+- **Workload column** of "Which GPUs each team holds" (`workbench`, `inference`, `ray`, `training`, `other`) comes from pod labels (`notebook-name`, `ray.io/cluster`, `training.kubeflow.org/job-name`, `jobset.sigs.k8s.io/jobset-name`).
+- **MaaS** (optional jobs `maas-limitador`, `maas-authorino`, `maas-gateway`): tokens and requests per subscription, refusals, gateway requests and 5xx. A user label needs MaaS `captureUser` (off by default, GDPR). Subscriptions do not map to clients.
 
-With NetworkPolicies on Limitador and Authorino, allow ingress from `ai-infra-monitoring` to port 8080. Gateway pods need port 15090.
+With NetworkPolicies on Limitador and Authorino, allow ingress from `ai-infra-monitoring` to port 8080; gateway pods need 15090.
 
 ## Alert routing
 
-Every alert has `severity` and `layer`. Suggested routes (as in `examples/alertmanager/alertmanager.yaml`):
+Every alert has `severity` and `layer`. As in `examples/alertmanager/alertmanager.yaml`:
 
 | Match | Send to | Repeat |
 | --- | --- | --- |
-| `alertname=~"AiInfraWatchdog\|AiInfraWatchdogAgg"` | dead man's switch (alert when it stops) | 1m |
+| `alertname=~"AiInfraWatchdog\|AiInfraWatchdogAgg"` | dead man's switch | 1m |
 | `severity="critical"` | on-call pager | 1h |
 | `severity="warning"` | team channel | 12h |
 
-Split by `layer` if teams split that way (for example `layer="hardware"`). Keep the
-[inhibit rules](promql-guide.md#alertmanager-inhibit-rules-recommended).
+Split by `layer` if teams split that way. Keep the [inhibit rules](promql-guide.md#alertmanager-inhibit-rules-recommended).
+
+## Limitations: what is not verified
+
+Tested only on a sandbox: OpenShift 4.20 SNO on AWS, GPU Operator 26.7, dcgm-exporter 4.9, three mixed-model GPU nodes, four clients. The rest is covered by docs and `promtool` tests only.
+
+- **Other GPU models and features**: checked against NVIDIA docs and synthetic series (`rules/tests/gpu-models.test.yaml`). Real cards confirm `modelName` strings, profiling fields, slowdown vs margin, Fabric Manager values, XID and MIG labels.
+- **NVLink**: unknown which counters a generation reports or how many per-link copies ([day-one step 8](#day-one-checklist)). No link up/down alert (dcgm-exporter 4.9 has no per-link status).
+- **Shared GPUs** (time-slicing, MIG): not tested.
+- **Kubernetes other than OpenShift**: kind without GPUs only. **llm-d on OpenShift AI 3.4.2**: checked on 3.5.6 and 3.6.0-ea.2.
+- **OpenShift AI 3.6+** adds a NetworkPolicy per LLMInferenceService: apply `examples/llm-d/networkpolicy.yaml` in each llm-d namespace, or the `llm-d` and `llm-d-epp` jobs time out (`up=0`).
+- **Kueue**: one ClusterQueue per client tested; Cohort quota is not counted. **Usernames** such as emails: unit tests only.
+- **Pod churn**: an hour is complete only if all of a client's GPUs were counted in 59 of 60 minutes; many short pods may mean more incomplete hours (unmeasured).
+- **Alerts never seen firing live**: `GpuTemperature` margin fallback, `GpuFabricManagerDown`, MIG via `GPU_I_ID` (`GpuResourceNotCounted`), XIDs 137 and 144-150, `KueueReservedNotAllocated`, serving SLO burn, Kueue wait and evictions, lost GPU, ECC, row remap, PCIe, Prometheus meta alerts, `PrometheusAggBackupStale`, B reaching Alertmanager (`FinalizedHourMissingInAgg`); `ClientGpuIdle` only pending.
+- **Not covered by design**: no owner label (alerts name the client; route by `client`); no host CPU, memory or disk panels (platform monitoring); Serving panels link to GPU fleet by Kubernetes node name, so a different DCGM host name finds no node.
+- **Production LokiStack**: sandbox only (Logging and Loki Operator 6.6.3, `1x.demo`, `examples/loki/`); run `tools/loki-preflight.sh` first ([install.md](install.md#loki-token)). **Your Alertmanager**: tested with `examples/alertmanager/` and the OpenShift built-in.
+- **Commands not run**: image mirroring, the B restore swap and tar copy, the re-sync from A.
+
+## Architecture and status
+
+One namespace, `ai-infra-monitoring`; cluster-wide monitoring is untouched. See also the [PromQL guide](promql-guide.md), [install.md](install.md).
+
+### 1. Components and data flow
+
+- **Prometheus A**: scrapes everything (dcgm-exporter 30s, vLLM, llm-d, Kueue, LiteLLM, own kube-state-metrics), evaluates every rule. Raw, 30 days.
+- **Prometheus B**: gets only finalized hourly series (`client:*_v1:1h`, `client:*_v2:1h`) by remote write, 180 days. Evaluates only its watchdog and "finalized hour missing".
+- **Grafana**: reads A, B, Loki. OpenShift: oauth-proxy (anyone who can `get` the `grafana` service; others 403). Kubernetes: `admin` login.
+- **kube-state-metrics**: own instance (allowlist: `client` label, `openshift.io/requester`, GPU node labels, Kueue LocalQueues). **Alertmanager**: address is a parameter; A and B both send.
+
+### 2. From a GPU to a client's GPU-hour
+
+- **Every minute (A)**: DCGM per GPU UUID, GPU to pod, pod to namespace to client give `gpu:assignment_info`, `gpu:allocated:share`, `gpu:busy:ratio`, then `client:gpu_allocated:count`, `client:gpu_busy:sum`, heartbeat `gpu:collection:up`.
+- **Minute 0 of each UTC hour**: `sum_over_time(...[1h] offset 1m) / 60`. `client:gpu_hour_complete_v1:1h` is 1 only if collected in 59 of 60 minutes and all the client's GPUs (of that model for `_v2`) were counted; otherwise 0: excluded from totals, shown as a gap, never as zero. Then remote write to B.
+- `_v1`: per client and workload type, models summed (tokens and Kueue quota only exist here). `_v2`: plus `modelName`, so hours of different models are never summed. Definitions are frozen: a change creates a new `_v`.
+- **Terms**: allocated = GPU requests of running pods, joined by GPU UUID (a shared GPU is split); busy = `DCGM_FI_PROF_GR_ENGINE_ACTIVE`, falling back to `GPU_UTIL` (`degraded="true"`); idle = allocated minus busy; efficiency = `DCGM_FI_PROF_SM_ACTIVE` weighted by allocation (depth only, never called waste).
+
+#### Who is the client?
+
+Namespace label `client` (`attribution_source=label`), else annotation `openshift.io/requester` (`requester`), else `unattributed` (`none`). See [Label namespaces](#label-namespaces-by-client).
+
+### 3. Alerts: layers and correlation
+
+74 alerts (72 on A, 2 on B) in 7 layers: hardware 15, workload 4, serving 19, scheduling 6, accounting 9, platform 6, monitoring 15. Each has `layer`, `severity`, `dashboard` and a `runbook_url` into [runbooks.md](runbooks.md) (`tools/check-alerts.py` fails on a missing section).
+
+- **Correlation lives in Alertmanager**: [inhibit rules](promql-guide.md#alertmanager-inhibit-rules-recommended) match the same GPU, node or pod across layers. A suppressed alert stays in Prometheus and in the Start here table below its cause. Only maintenance windows (`unless on (node) node:gpu_maintenance:info`) and warning-`unless`-critical are in rules. Serving SLO alerts are never inhibited.
+- **By-design states never alert** (vLLM and llm-d memory preallocation, remote-write relabel drops, using your own Kueue quota, XIDs 108 and 147). **Absence is not health**: missing data has its own alerts, and "no data" is not "zero".
+
+### 4. Dashboards
+
+Generated by `tools/gen-dashboards.py` (never edit by hand; `make check` fails on drift): Start here, GPU fleet, GPU clients, Serving and platform.
+
+### 5. Repository layout
+
+`manifests/` (`base/params.env`: retention, storage, Loki; overlays `openshift`, `kubernetes`, `dcgm-profiling`, `agg-backup`), `charts/` (generated by `tools/gen-chart.py`, `make chart`), `rules/` (`agg/` for B, `tests/` promtool), `dashboards/` (generated), `tools/`, `examples/`, `fixtures/` (live metric dumps tests check names against), `scripts/build-package.sh` (air-gapped tarball, `.sha256`, digest-pinned `images.txt`). After changing rules or dashboards run `make check`; `make package` then `make test-package` for the tarball and chart.
+
+### 6. What was tested, and where
+
+Sandbox as in [Limitations](#limitations-what-is-not-verified), plus OpenShift AI 3.5.6 then 3.6.0-ea.2, Red Hat Kueue 1.5.1, Logging 6.6.3. Passed: tarball install and re-apply, per-GPU attribution (four clients, three nodes), finalized hours in B (2 minutes of A down marks the hour incomplete), KServe vLLM and llm-d (2,400 requests, all 200), Alertmanager delivery and inhibit, Grafana sign-in (200 allowed, 403 denied), every Loki panel, 126 rules with 0 errors.
+
+### 7. Open items
+
+1. Confirm NVLink counters on real NVLink hardware ([day-one checklist](#day-one-checklist), step 8).
