@@ -23,6 +23,8 @@ tests:
         values: '1x10'
       - series: 'vllm:num_requests_running{namespace="aid-demo", pod="qwen-predictor-1", model_name="Qwen/Qwen2.5-0.5B-Instruct", engine="0"}'
         values: '2x10'
+      - series: 'vllm:kv_cache_usage_perc{namespace="aid-demo", pod="qwen-predictor-1", model_name="Qwen/Qwen2.5-0.5B-Instruct", engine="0"}'
+        values: '0.3x10'
       - series: 'kube_pod_annotations{job="kube-state-metrics", namespace="aid-demo", pod="qwen-predictor-1", annotation_serving_kserve_io_storage_initializer_sourceuri="oci://registry/qwen:1"}'
         values: '1x10'
       # GPU 1: workbench pod, namespace with only a requester annotation, no vLLM
@@ -51,6 +53,12 @@ tests:
             value: 1
           - labels: 'gpu:assignment_info{UUID="GPU-2", gpu="2", modelName="M", hostname="n2", model="-"}'
             value: 1
+      # Only GPU-0 runs vLLM: the notebook GPU and the free GPU get no KV value.
+      - expr: gpu:vllm_kv_cache_used:ratio
+        eval_time: 5m
+        exp_samples:
+          - labels: 'gpu:vllm_kv_cache_used:ratio{UUID="GPU-0"}'
+            value: 0.3
 
   - name: test_assignment_unknown_namespace_and_plain_pod
     interval: 1m

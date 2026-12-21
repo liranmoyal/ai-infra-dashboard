@@ -114,6 +114,18 @@ groups:
           or on (UUID)
             label_replace(group by (UUID, gpu, modelName, hostname) (gpu:busy:ratio), "model", "-", "", "")
 
+      # How full is the KV cache of the vLLM pod on each GPU? (vLLM KV cache used column)
+      # vLLM takes gpu_memory_utilization of the card at start, so VRAM used reads full
+      # even when idle; this is the share of that reservation holding requests. One value
+      # per GPU of the pod (tensor parallel: every GPU of the pod gets the pod's value).
+      - record: gpu:vllm_kv_cache_used:ratio
+        expr: |2
+          max by (UUID) (
+              group by (UUID, namespace, pod) (gpu:assignment_info{pod!=""})
+            * on (namespace, pod) group_left
+              max by (namespace, pod) (vllm:kv_cache_usage_perc)
+          )
+
       # Is each pod ready (1) or not (0), leaving out completed pods?
       # 1 = ready, 0 = not ready; completed (Succeeded) pods are left out.
       - record: pod:status_ready:bool

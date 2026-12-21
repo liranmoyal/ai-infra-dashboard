@@ -135,7 +135,7 @@ PANEL_HELP = {
     "GPUs reserved": "GPUs held by running pods now; a shared GPU counts once.",
     "How hard the GPUs work": "Average share of time the GPUs are busy.",
     "Reserved but doing nothing": "Reserved GPUs sitting idle now, in whole GPUs; lower is better.",
-    "Who is using which GPU": "One row per GPU: where it sits in the server (index, PCI bus id), its user and pod, VRAM used and free; click a name to drill in.",
+    "Who is using which GPU": "One row per GPU: where it sits in the server (index, PCI bus id), its user and pod, VRAM used and free; click a name to drill in. vLLM reserves most of the card at start, so VRAM used is high even when idle: vLLM KV cache used is the real load.",
     "GPU models at a glance": "Per GPU model: count, reserved, busy, and reserved share now and in 30 days.",
     "Busy by GPU model": "Average busy share per GPU model over time.",
     "Will we run out of GPUs?": "Reserved share per GPU model; dashed line = 30-day trend guess.",
@@ -157,7 +157,7 @@ PANEL_HELP = {
     "Used vs wasted per hour": "Busy and idle GPU-hours each hour; gaps are incomplete hours.",
     "GPU-hours per team": "Per team: reserved, busy and idle GPU-hours, and data coverage.",
     "GPUs held vs working": "GPUs each team holds versus GPUs doing work; far apart means idle.",
-    "Which GPUs each team holds": "One row per GPU the selected teams hold, with live use.",
+    "Which GPUs each team holds": "One row per GPU the selected teams hold, with live use. vLLM KV cache used is the real load on a vLLM card (VRAM used includes vLLM's upfront reservation).",
     "Cost of idle GPUs": "Idle GPU-hours times the price per GPU-hour.",
     "Cost per team": "Reserved and idle GPU-hours times the price per GPU-hour.",
     "Cost per million tokens": "Reserved GPU cost per million tokens processed.",
@@ -465,7 +465,7 @@ def assignment_table(title, sel, desc, noValue):
               "attribution_source": "Attribution", "namespace": "Namespace", "pod": "Pod",
               "workload_type": "Workload", "model": "Model", "served_model": "Served model (vLLM)",
               "model_source": "Model source",
-              "Value #B": "Busy", "Value #C": "VRAM used", "Value #D": "VRAM free", "Value #E": "VRAM used %"}
+              "Value #B": "Busy", "Value #C": "VRAM used", "Value #D": "VRAM free", "Value #E": "VRAM used %", "Value #F": "vLLM KV cache used"}
     links = {"User": "/d/gpu-clients/gpu-clients?${__url_time_range}&var-client=${__value.raw}",
              "Pod": "/d/serving-platform/serving-platform?${__url_time_range}"
                     "&var-serving_ns=${__data.fields.namespace}&var-vllm_pod=${__value.raw}",
@@ -479,9 +479,12 @@ def assignment_table(title, sel, desc, noValue):
           ref="D", instant=True, fmt="table"),
         t(f'max by (UUID) (gpu:fb_used:bytes / gpu:fb_capacity:bytes) and on (UUID) gpu:assignment_info{{{sel}}}',
           ref="E", instant=True, fmt="table"),
+        # vLLM reserves the card at start, so VRAM used is always high; the KV cache fill is the real load
+        t(f'gpu:vllm_kv_cache_used:ratio and on (UUID) gpu:assignment_info{{{sel}}}', ref="F", instant=True, fmt="table"),
     ], rename, desc=desc, noValue=noValue, cell_noValue="-", widths={"UUID": 330, "pod": 280, "model_source": 260},
         overrides=[unit_override("Busy", "percentunit"), unit_override("VRAM used", "bytes"),
-                   unit_override("VRAM free", "bytes"), unit_override("VRAM used %", "percentunit")]
+                   unit_override("VRAM free", "bytes"), unit_override("VRAM used %", "percentunit"),
+                   unit_override("vLLM KV cache used", "percentunit")]
         + [link_override(col, url) for col, url in links.items()])
 
 

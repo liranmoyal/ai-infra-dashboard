@@ -1250,7 +1250,7 @@
         {
           "type": "table",
           "title": "Which GPUs each team holds",
-          "description": "One row per GPU the selected teams hold, with live use.",
+          "description": "One row per GPU the selected teams hold, with live use. vLLM KV cache used is the real load on a vLLM card (VRAM used includes vLLM's upfront reservation).",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus-raw"
@@ -1311,6 +1311,18 @@
                 "uid": "prometheus-raw"
               },
               "expr": "  max by (UUID) (gpu:fb_used:bytes / gpu:fb_capacity:bytes)\nand on (UUID)\n  gpu:assignment_info{client=~\"$client\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "F",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "gpu:vllm_kv_cache_used:ratio and on (UUID) gpu:assignment_info{client=~\"$client\"}",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -1390,6 +1402,22 @@
                 "matcher": {
                   "id": "byName",
                   "options": "VRAM used %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "vLLM KV cache used"
                 },
                 "properties": [
                   {
@@ -1530,7 +1558,8 @@
                     "Value #B",
                     "Value #C",
                     "Value #D",
-                    "Value #E"
+                    "Value #E",
+                    "Value #F"
                   ]
                 }
               }
@@ -1557,7 +1586,8 @@
                   "Value #B": "Busy",
                   "Value #C": "VRAM used",
                   "Value #D": "VRAM free",
-                  "Value #E": "VRAM used %"
+                  "Value #E": "VRAM used %",
+                  "Value #F": "vLLM KV cache used"
                 },
                 "indexByName": {
                   "hostname": 0,
@@ -1577,7 +1607,8 @@
                   "Value #B": 14,
                   "Value #C": 15,
                   "Value #D": 16,
-                  "Value #E": 17
+                  "Value #E": 17,
+                  "Value #F": 18
                 }
               }
             }

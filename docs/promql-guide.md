@@ -1041,6 +1041,24 @@ or on (UUID)
 
 Labels out: UUID, gpu, modelName, hostname, namespace, pod, client, attribution_source, workload_type, model, served_model, model_source. Pitfalls: A shared GPU gives one row per pod. served_model is often just the InferenceService name, because OpenShift AI runtimes pass it as --served-model-name.
 
+### `gpu:vllm_kv_cache_used:ratio`
+
+Recording rule. How full is the KV cache of the vLLM pod on each GPU? (vLLM KV cache used column)
+
+```promql
+max by (UUID) (
+    group by (UUID, namespace, pod) (gpu:assignment_info{pod!=""})
+  * on (namespace, pod) group_left
+    max by (namespace, pod) (vllm:kv_cache_usage_perc)
+)
+```
+
+- `group by (UUID, namespace, pod) (gpu:assignment_info)`: which pod holds each GPU.
+- `* on (namespace, pod) group_left max by (namespace, pod) (vllm:kv_cache_usage_perc)`: the KV cache fill of that pod's vLLM, 0 to 1.
+- `max by (UUID)`: one value per GPU.
+
+Labels out: UUID. Pitfalls: vLLM reserves gpu_memory_utilization of the card at start, so VRAM used is high even when idle; this column is the real load inside that reservation. Model weights are not in it. Non-vLLM GPUs have no value.
+
 ### `pod:status_ready:bool`
 
 Recording rule. Is each pod ready (1) or not (0), leaving out completed pods?

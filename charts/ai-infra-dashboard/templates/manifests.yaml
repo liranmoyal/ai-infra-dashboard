@@ -1500,7 +1500,7 @@ data:
             {
               "type": "table",
               "title": "Which GPUs each team holds",
-              "description": "One row per GPU the selected teams hold, with live use.",
+              "description": "One row per GPU the selected teams hold, with live use. vLLM KV cache used is the real load on a vLLM card (VRAM used includes vLLM's upfront reservation).",
               "datasource": {
                 "type": "prometheus",
                 "uid": "prometheus-raw"
@@ -1561,6 +1561,18 @@ data:
                     "uid": "prometheus-raw"
                   },
                   "expr": "  max by (UUID) (gpu:fb_used:bytes / gpu:fb_capacity:bytes)\nand on (UUID)\n  gpu:assignment_info{client=~\"$client\"}",
+                  "legendFormat": "__auto",
+                  "range": false,
+                  "instant": true,
+                  "format": "table"
+                },
+                {
+                  "refId": "F",
+                  "datasource": {
+                    "type": "prometheus",
+                    "uid": "prometheus-raw"
+                  },
+                  "expr": "gpu:vllm_kv_cache_used:ratio and on (UUID) gpu:assignment_info{client=~\"$client\"}",
                   "legendFormat": "__auto",
                   "range": false,
                   "instant": true,
@@ -1640,6 +1652,22 @@ data:
                     "matcher": {
                       "id": "byName",
                       "options": "VRAM used %"
+                    },
+                    "properties": [
+                      {
+                        "id": "unit",
+                        "value": "percentunit"
+                      },
+                      {
+                        "id": "decimals",
+                        "value": 1
+                      }
+                    ]
+                  },
+                  {
+                    "matcher": {
+                      "id": "byName",
+                      "options": "vLLM KV cache used"
                     },
                     "properties": [
                       {
@@ -1780,7 +1808,8 @@ data:
                         "Value #B",
                         "Value #C",
                         "Value #D",
-                        "Value #E"
+                        "Value #E",
+                        "Value #F"
                       ]
                     }
                   }
@@ -1807,7 +1836,8 @@ data:
                       "Value #B": "Busy",
                       "Value #C": "VRAM used",
                       "Value #D": "VRAM free",
-                      "Value #E": "VRAM used %"
+                      "Value #E": "VRAM used %",
+                      "Value #F": "vLLM KV cache used"
                     },
                     "indexByName": {
                       "hostname": 0,
@@ -1827,7 +1857,8 @@ data:
                       "Value #B": 14,
                       "Value #C": 15,
                       "Value #D": 16,
-                      "Value #E": 17
+                      "Value #E": 17,
+                      "Value #F": 18
                     }
                   }
                 }
@@ -4056,7 +4087,7 @@ data:
         {
           "type": "table",
           "title": "Who is using which GPU",
-          "description": "One row per GPU: where it sits in the server (index, PCI bus id), its user and pod, VRAM used and free; click a name to drill in.",
+          "description": "One row per GPU: where it sits in the server (index, PCI bus id), its user and pod, VRAM used and free; click a name to drill in. vLLM reserves most of the card at start, so VRAM used is high even when idle: vLLM KV cache used is the real load.",
           "datasource": {
             "type": "prometheus",
             "uid": "prometheus-raw"
@@ -4117,6 +4148,18 @@ data:
                 "uid": "prometheus-raw"
               },
               "expr": "  max by (UUID) (gpu:fb_used:bytes / gpu:fb_capacity:bytes)\nand on (UUID)\n  gpu:assignment_info{UUID=~\"$gpu\",hostname=~\"$node\",modelName=~\"$model\"}",
+              "legendFormat": "__auto",
+              "range": false,
+              "instant": true,
+              "format": "table"
+            },
+            {
+              "refId": "F",
+              "datasource": {
+                "type": "prometheus",
+                "uid": "prometheus-raw"
+              },
+              "expr": "  gpu:vllm_kv_cache_used:ratio\nand on (UUID)\n  gpu:assignment_info{UUID=~\"$gpu\",hostname=~\"$node\",modelName=~\"$model\"}",
               "legendFormat": "__auto",
               "range": false,
               "instant": true,
@@ -4196,6 +4239,22 @@ data:
                 "matcher": {
                   "id": "byName",
                   "options": "VRAM used %"
+                },
+                "properties": [
+                  {
+                    "id": "unit",
+                    "value": "percentunit"
+                  },
+                  {
+                    "id": "decimals",
+                    "value": 1
+                  }
+                ]
+              },
+              {
+                "matcher": {
+                  "id": "byName",
+                  "options": "vLLM KV cache used"
                 },
                 "properties": [
                   {
@@ -4336,7 +4395,8 @@ data:
                     "Value #B",
                     "Value #C",
                     "Value #D",
-                    "Value #E"
+                    "Value #E",
+                    "Value #F"
                   ]
                 }
               }
@@ -4363,7 +4423,8 @@ data:
                   "Value #B": "Busy",
                   "Value #C": "VRAM used",
                   "Value #D": "VRAM free",
-                  "Value #E": "VRAM used %"
+                  "Value #E": "VRAM used %",
+                  "Value #F": "vLLM KV cache used"
                 },
                 "indexByName": {
                   "hostname": 0,
@@ -4383,7 +4444,8 @@ data:
                   "Value #B": 14,
                   "Value #C": 15,
                   "Value #D": 16,
-                  "Value #E": 17
+                  "Value #E": 17,
+                  "Value #F": 18
                 }
               }
             }
@@ -13159,7 +13221,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: grafana-dashboards-b2c7bdf85g
+  name: grafana-dashboards-85df5thbg7
   namespace: {{ $.Release.Namespace }}
 {{- if (eq (include "aid.platform" $) "openshift") }}
 ---
@@ -14652,6 +14714,18 @@ data:
                 )
               or on (UUID)
                 label_replace(group by (UUID, gpu, modelName, hostname) (gpu:busy:ratio), "model", "-", "", "")
+
+          # How full is the KV cache of the vLLM pod on each GPU? (vLLM KV cache used column)
+          # vLLM takes gpu_memory_utilization of the card at start, so VRAM used reads full
+          # even when idle; this is the share of that reservation holding requests. One value
+          # per GPU of the pod (tensor parallel: every GPU of the pod gets the pod's value).
+          - record: gpu:vllm_kv_cache_used:ratio
+            expr: |2
+              max by (UUID) (
+                  group by (UUID, namespace, pod) (gpu:assignment_info{pod!=""})
+                * on (namespace, pod) group_left
+                  max by (namespace, pod) (vllm:kv_cache_usage_perc)
+              )
 
           # Is each pod ready (1) or not (0), leaving out completed pods?
           # 1 = ready, 0 = not ready; completed (Succeeded) pods are left out.
@@ -16350,7 +16424,7 @@ kind: ConfigMap
 metadata:
   annotations:
     helm.sh/resource-policy: keep
-  name: prometheus-rules-bh7h2kf6bc
+  name: prometheus-rules-m5tk7gdkb5
   namespace: {{ $.Release.Namespace }}
 {{- if and (eq (include "aid.platform" $) "openshift") $.Values.backup.enabled }}
 ---
@@ -16693,7 +16767,7 @@ spec:
           name: grafana-provisioning-{{ include "aid.data.grafana-provisioning-openshift" $ | sha256sum | trunc 10 }}
         name: provisioning
       - configMap:
-          name: grafana-dashboards-b2c7bdf85g
+          name: grafana-dashboards-85df5thbg7
           optional: true
         name: dashboards
 {{- end }}
@@ -16827,7 +16901,7 @@ spec:
           name: grafana-provisioning-{{ include "aid.data.grafana-provisioning-kubernetes" $ | sha256sum | trunc 10 }}
         name: provisioning
       - configMap:
-          name: grafana-dashboards-b2c7bdf85g
+          name: grafana-dashboards-85df5thbg7
           optional: true
         name: dashboards
 {{- end }}
@@ -17582,7 +17656,7 @@ spec:
           optional: true
           secretName: litellm-metrics-token
       - configMap:
-          name: prometheus-rules-bh7h2kf6bc
+          name: prometheus-rules-m5tk7gdkb5
           optional: true
         name: rules
   volumeClaimTemplates:
@@ -17720,7 +17794,7 @@ spec:
           optional: true
           secretName: litellm-metrics-token
       - configMap:
-          name: prometheus-rules-bh7h2kf6bc
+          name: prometheus-rules-m5tk7gdkb5
           optional: true
         name: rules
   volumeClaimTemplates:

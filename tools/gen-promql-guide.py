@@ -413,6 +413,13 @@ EXPLAIN = {
     "gpu:fb_capacity:bytes": dict(
         steps=["A rename of `DCGM_FI_DEV_FB_CAPACITY_BYTES` (total GPU memory), for the VRAM used % column."],
         labels="all DCGM labels", pitfalls="Constant per GPU model; a change means the card was swapped."),
+    "gpu:vllm_kv_cache_used:ratio": dict(
+        steps=["`group by (UUID, namespace, pod) (gpu:assignment_info)`: which pod holds each GPU.",
+               "`* on (namespace, pod) group_left max by (namespace, pod) (vllm:kv_cache_usage_perc)`: the KV cache "
+               "fill of that pod's vLLM, 0 to 1.", "`max by (UUID)`: one value per GPU."],
+        labels="UUID", pitfalls="vLLM reserves gpu_memory_utilization of the card at start, so VRAM used is high even "
+        "when idle; this column is the real load inside that reservation. Model weights are not in it. "
+        "Non-vLLM GPUs have no value."),
     "gpu:assignment_info": dict(
         steps=["`group by (UUID, gpu, modelName, hostname, namespace, pod, client, workload_type) (gpu:allocated:share)`: "
                "one row per held GPU, value 1.",
