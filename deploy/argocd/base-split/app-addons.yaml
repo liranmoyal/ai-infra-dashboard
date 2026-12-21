@@ -19,8 +19,7 @@ spec:
     server: https://kubernetes.default.svc
     namespace: ai-platform
   syncPolicy:
-    # Turn on once the first diff is clean:
-    # automated: {prune: true, selfHeal: true}
+    automated: {prune: true, selfHeal: true}  # every push to Git is applied; drift is reverted
     syncOptions:
       - CreateNamespace=true
       - ServerSideApply=true             # install.sh applies server-side too; the dashboards ConfigMap is large

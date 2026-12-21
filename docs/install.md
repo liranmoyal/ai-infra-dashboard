@@ -351,7 +351,7 @@ chart instead: replace `../../base` with `../../base-split` in the overlay's `ku
 3. Edit `site.yaml`, check [Values to set](#values-to-set), then `oc apply -k deploy/argocd/overlays/openshift-oci`. This also applies
    ClusterRole `ai-platform-argocd-deployer` (without it: `ComparisonError ... forbidden`).
    **It has `bind` and `escalate` on RBAC, close to cluster-admin: review it.**
-4. Open the console (`oc -n openshift-gitops get route openshift-gitops-server`), check the diff, Sync; enable `automated` once clean.
+4. Open the console (`oc -n openshift-gitops get route openshift-gitops-server`), the first sync runs by itself; after that every push to Git is applied (`automated`, prune and self-heal).
 
 ### Upstream Argo CD on Kubernetes
 
