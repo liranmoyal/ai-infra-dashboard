@@ -25,6 +25,6 @@ Kubernetes: `./install.sh --platform kubernetes`. Helm, air-gapped and Argo CD: 
 - [Operations](docs/operations.md): tested versions, panels that need extras, labels, thresholds, backup, limitations.
 - [Runbooks](docs/runbooks.md): one section per alert.
 - [PromQL guide](docs/promql-guide.md): every recording rule.
-- [From Silicon to Token](https://silicontotoken.web.app/): AI infrastructure field guide (Hebrew).
+- [From Silicon to Token](https://silicontotoken.web.app/): AI infrastructure field guide.
 
 License: [Apache 2.0](LICENSE)
