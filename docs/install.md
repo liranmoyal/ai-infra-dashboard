@@ -37,9 +37,9 @@ ClusterPolicy already has its own metrics ConfigMap. The end prints the Grafana 
 
 ### Prerequisites
 
-OpenShift 4.20 and OpenShift AI 3.x, or any Kubernetes; cluster-admin; NVIDIA GPU Operator with the DCGM exporter (GPUs and nodes are
+OpenShift 4.20 and OpenShift AI 3.x, or any Kubernetes; cluster-admin; NVIDIA GPU Operator with dcgm-exporter 4.x (GPUs and nodes are
 discovered from it); a `ReadWriteOnce` storage class (50 Gi + 10 Gi); the `images.txt` images in your registry. Bastion: `oc` or `kubectl`,
-`python3`, `bash`, `skopeo`; Helm 3.8+ for Helm. Optional: Loki, Kueue, CSI snapshots, MaaS.
+`python3`, `bash`, `skopeo`; Helm 3.8+ for Helm. Optional: Loki, Kueue, CSI snapshots, MaaS. Tested versions and panels that need extras: [operations.md](operations.md#versions-and-panels).
 
 ### Platforms
 

@@ -166,9 +166,48 @@ Every alert has `severity` and `layer`. As in `examples/alertmanager/alertmanage
 
 Split by `layer` if teams split that way. Keep the [inhibit rules](promql-guide.md#alertmanager-inhibit-rules-recommended).
 
+## Versions and panels
+
+Tested together on the sandbox (2026-12-22). Older versions are not tested; the stack installs, but panels whose metric names changed stay empty.
+
+| Component | Tested | Minimum for full panels |
+|---|---|---|
+| OpenShift | 4.20.49 | 4.20 (older not tested); any Kubernetes for the stack itself |
+| OpenShift AI | 3.5.6, 3.6.0-ea.2 | 3.x (the suite-state row reads its CRDs) |
+| NVIDIA GPU Operator | 26.7.3 (driver 595.91.07, CUDA 13.2) | the one that ships dcgm-exporter 4.x |
+| dcgm-exporter | 4.7.0-4.9.0 (DCGM 4.7.0) | **4.x**: 3.x names (`DCGM_FI_DEV_FB_USED`, MiB) are not read, so every GPU panel is empty |
+| vLLM | 0.35.0 (KServe and llm-d) | a release with `vllm:kv_cache_usage_perc` (older `vllm:gpu_cache_usage_perc` leaves the KV cache panels empty) |
+| llm-d router (EPP) | RHOAI 3.6.0-ea.2 image | the OpenShift AI 3.x LLMInferenceService |
+| LiteLLM | 1.114.2 | a release with `litellm_proxy_*` metrics and `callbacks: ["prometheus"]` |
+| Kueue | Red Hat 1.5.1 | optional |
+| Logging / Loki Operator | 6.6.4 | optional, 6.x (LokiStack with `application` and `infrastructure` tenants) |
+| OpenShift GitOps | 1.23.0 | optional, for the Argo CD install |
+| Shipped by the stack | Grafana 13.4.0, Prometheus 3.17.0, kube-state-metrics 2.21.0, oauth-proxy 4.20 | nothing to install |
+
+### Panels that need something extra
+
+| Panels | Need | Empty or wrong without it |
+|---|---|---|
+| Every GPU panel (fleet, teams, cards, VRAM) | dcgm-exporter 4.x | empty ("No DCGM data") |
+| Profiling (SM, tensor, DRAM, PCIe, NVLink bytes) | the `dcgm-profiling` overlay and a GPU with profiling counters | "No profiling data" |
+| Power limit | a driver that exports `DCGM_FI_DEV_BOARD_POWER_LIMIT_ENFORCED_WATTS` | "Power limit counter not exported" |
+| Slowdown temperature margin | `DCGM_FI_DEV_GPU_TEMP_SLOWDOWN_CELSIUS` (not on every GPU) | falls back to the temperature limit |
+| NVLink errors and recoveries | GPUs with NVLink; not checked on real NVLink hardware | no series on PCIe GPUs |
+| Fabric Manager | NVSwitch systems | "not supported" on PCIe GPUs |
+| MIG or time-slicing | **special adjustment**: not tested; MIG is seen through the `GPU_I_ID` label only | a shared card is counted as one GPU |
+| VRAM used on a vLLM card | read with "vLLM KV cache used": vLLM reserves `gpu_memory_utilization` of the card at start | VRAM used looks full when idle |
+| vLLM KV cache used | vLLM pods named `<name>-predictor-...` or `<name>-kserve-...` | "-" |
+| llm-d rows | **special adjustment** on OpenShift AI 3.6+: `examples/llm-d/networkpolicy.yaml` in each llm-d namespace | jobs `llm-d`, `llm-d-epp` down |
+| Gateway (LiteLLM) row, budgets | LiteLLM with the prometheus callback and Secret `litellm-metrics-token` ([LiteLLM gateway](#litellm-gateway)) | "LiteLLM not detected" |
+| Teams quota and pending | Kueue | "Kueue not installed" |
+| Logs (operator, kernel, node errors) | LokiStack and the `loki-token` Secret ([install.md](install.md#loki-token)) | "No error lines" |
+| Llama Stack and Guardrails | the CRDs and a CR; **not checked on live data** | "not detected" |
+| MaaS | the optional `maas-*` jobs; per-user needs MaaS `captureUser` | empty MaaS row |
+| GPU fleet links from Serving | **special adjustment** if the Kubernetes node name differs from the DCGM `hostname` | the link finds no node |
+
 ## Limitations: what is not verified
 
-Tested only on a sandbox: OpenShift 4.20 SNO on AWS, GPU Operator 26.7, dcgm-exporter 4.9, three mixed-model GPU nodes, four clients. The rest is covered by docs and `promtool` tests only.
+Tested only on a sandbox ([versions](#versions-and-panels)): OpenShift 4.20 on AWS, three mixed-model GPU nodes, four clients. The rest is covered by docs and `promtool` tests only.
 
 - **Other GPU models and features**: checked against NVIDIA docs and synthetic series (`rules/tests/gpu-models.test.yaml`). Real cards confirm `modelName` strings, profiling fields, slowdown vs margin, Fabric Manager values, XID and MIG labels.
 - **NVLink**: unknown which counters a generation reports or how many per-link copies ([day-one step 8](#day-one-checklist)). No link up/down alert (dcgm-exporter 4.9 has no per-link status).
@@ -179,7 +218,7 @@ Tested only on a sandbox: OpenShift 4.20 SNO on AWS, GPU Operator 26.7, dcgm-exp
 - **Pod churn**: an hour is complete only if all of a client's GPUs were counted in 59 of 60 minutes; many short pods may mean more incomplete hours (unmeasured).
 - **Alerts never seen firing live**: `GpuTemperature` margin fallback, `GpuFabricManagerDown`, MIG via `GPU_I_ID` (`GpuResourceNotCounted`), XIDs 137 and 144-150, `KueueReservedNotAllocated`, serving SLO burn, Kueue wait and evictions, lost GPU, ECC, row remap, PCIe, Prometheus meta alerts, `PrometheusAggBackupStale`, B reaching Alertmanager (`FinalizedHourMissingInAgg`); `ClientGpuIdle` only pending.
 - **Not covered by design**: no owner label (alerts name the client; route by `client`); no host CPU, memory or disk panels (platform monitoring); Serving panels link to GPU fleet by Kubernetes node name, so a different DCGM host name finds no node.
-- **Production LokiStack**: sandbox only (Logging and Loki Operator 6.6.3, `1x.demo`, `examples/loki/`); run `tools/loki-preflight.sh` first ([install.md](install.md#loki-token)). **Your Alertmanager**: tested with `examples/alertmanager/` and the OpenShift built-in.
+- **Production LokiStack**: sandbox only (Logging and Loki Operator 6.6.4, `1x.demo`, `examples/loki/`); run `tools/loki-preflight.sh` first ([install.md](install.md#loki-token)). **Your Alertmanager**: tested with `examples/alertmanager/` and the OpenShift built-in.
 - **Commands not run**: image mirroring, the B restore swap and tar copy, the re-sync from A.
 
 ## Architecture and status
@@ -221,7 +260,7 @@ Generated by `tools/gen-dashboards.py` (never edit by hand; `make check` fails o
 
 ### 6. What was tested, and where
 
-Sandbox as in [Limitations](#limitations-what-is-not-verified), plus OpenShift AI 3.5.6 then 3.6.0-ea.2, Red Hat Kueue 1.5.1, Logging 6.6.3. Passed: tarball install and re-apply, per-GPU attribution (four clients, three nodes), finalized hours in B (2 minutes of A down marks the hour incomplete), KServe vLLM and llm-d (2,400 requests, all 200), Alertmanager delivery and inhibit, Grafana sign-in (200 allowed, 403 denied), every Loki panel, 126 rules with 0 errors.
+Sandbox as in [Limitations](#limitations-what-is-not-verified), plus the versions in [Versions and panels](#versions-and-panels). Passed: tarball install and re-apply, per-GPU attribution (four clients, three nodes), finalized hours in B (2 minutes of A down marks the hour incomplete), KServe vLLM and llm-d (2,400 requests, all 200), Alertmanager delivery and inhibit, Grafana sign-in (200 allowed, 403 denied), every Loki panel, 126 rules with 0 errors.
 
 ### 7. Open items
 
