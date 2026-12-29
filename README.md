@@ -19,6 +19,23 @@ oc label namespace <ns> client=<team>        # who pays for each namespace; othe
 
 Kubernetes: `./install.sh --platform kubernetes`. Helm, air-gapped and Argo CD: [Deploy](docs/install.md).
 
+## Use it from an AI agent
+
+The repo ships an [agent skill](https://github.com/liranmoyal/ai-infra-dashboard/tree/main/skills/gpu-usage-per-client) (the open `SKILL.md` format). Your agent installs the stack and then answers usage questions from Prometheus.
+
+```bash
+npx skills add liranmoyal/ai-infra-dashboard        # Claude Code, Codex, Cursor and other agents
+# or copy skills/gpu-usage-per-client/ into your agent's skills folder (for example ~/.claude/skills/)
+```
+
+Then ask, for example:
+
+- "Set up GPU usage monitoring per team on my cluster."
+- "Which GPUs are held but idle right now?"
+- "How many GPU-hours did each team use last week?"
+
+Needs: cluster-admin, the NVIDIA GPU Operator with dcgm-exporter 4.x, a storage class, and `kubectl` or `oc` on the machine running the agent. The skill dry-runs `install.sh` first and asks before it applies anything. It never removes the stack or its GPU-hour history without an explicit yes. Tested on OpenShift 4.20; plain Kubernetes only on kind without GPUs.
+
 ## Docs
 
 - [Deploy](docs/install.md): install.sh, Helm, air-gapped, Argo CD, add-ons, upgrade, removal.
