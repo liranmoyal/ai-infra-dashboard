@@ -1,0 +1,190 @@
+# Queries shipped in the Agensi skill (gpu-usage-per-client/references/queries.md),
+# run against the real rules. Two clients, two GPU models, one free GPU.
+#   team-x (ns-a): p1 holds 1 L4 (busy 0.25), p2 holds 2 B300 (busy 0.5 each)
+#   team-y (ns-b): p3 holds 1 L4 (busy 0)
+#   GPU-5 (L4, node-c) is held by nobody.
+# Note: promtool evaluates rules at exact minutes, so hourly samples land at hh:00:00;
+# live Prometheus writes them about 20 s later. The queries use
+# last_over_time(x[1h] offset -59m) so they find the sample in both cases.
+rule_files:
+  - ../attribution.rules.yaml
+  - ../hourly.rules.yaml
+  - ../dashboard.rules.yaml
+
+evaluation_interval: 1m
+
+tests:
+  # Everything goes stale at 130m and returns at 140m (10 minutes missing):
+  # the hour written at 3h is incomplete for every client and model, the hours
+  # written at 2h and 4h are complete. Queries at 4h30m use a 3h range, so
+  # they read the hours written at 2h, 3h and 4h. The hour written at 1h is
+  # left out: its first minute depends on the order rule files start in, which
+  # promtool does not fix, so it is 59 or 60 minutes from run to run.
+  - name: test_period_queries_complete_hours_only
+    interval: 1m
+    input_series:
+      - series: 'kube_namespace_labels{job="kube-state-metrics", namespace="ns-a", label_client="team-x"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'kube_namespace_labels{job="kube-state-metrics", namespace="ns-b", label_client="team-y"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", namespace="ns-a", pod="p1", container="c", node="node-a", resource="nvidia_com_gpu", unit="integer"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="ns-a", pod="p1", phase="Running"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", namespace="ns-a", pod="p2", container="c", node="node-b", resource="nvidia_com_gpu", unit="integer"}'
+        values: '2x129 stale _x9 2x110'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="ns-a", pod="p2", phase="Running"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", namespace="ns-b", pod="p3", container="c", node="node-c", resource="nvidia_com_gpu", unit="integer"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="ns-b", pod="p3", phase="Running"}'
+        values: '1x129 stale _x9 1x110'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-1", gpu="0", modelName="NVIDIA L4", hostname="node-a", namespace="ns-a", pod="p1"}'
+        values: '0.25x129 stale _x9 0.25x110'
+      - series: 'DCGM_FI_PROF_SM_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-1", gpu="0", modelName="NVIDIA L4", hostname="node-a", namespace="ns-a", pod="p1"}'
+        values: '0.5x129 stale _x9 0.5x110'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-2", gpu="0", modelName="NVIDIA B300 SXM6 AC", hostname="node-b", namespace="ns-a", pod="p2"}'
+        values: '0.5x129 stale _x9 0.5x110'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-3", gpu="1", modelName="NVIDIA B300 SXM6 AC", hostname="node-b", namespace="ns-a", pod="p2"}'
+        values: '0.5x129 stale _x9 0.5x110'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-4", gpu="0", modelName="NVIDIA L4", hostname="node-c", namespace="ns-b", pod="p3"}'
+        values: '0x129 stale _x9 0x110'
+    promql_expr_test:
+      # GPU-hours allocated, complete hours only (2h and 4h).
+      - expr: |
+          sum by (client, modelName) (
+            sum_over_time((
+                last_over_time(client:gpu_allocated_hours_v2:1h[1h] offset -59m)
+              and on (client, modelName)
+                (last_over_time(client:gpu_hour_complete_v2:1h[1h] offset -59m) == 1)
+            )[3h:1h])
+          )
+        eval_time: 4h30m
+        exp_samples:
+          - labels: '{client="team-x", modelName="NVIDIA L4"}'
+            value: 2
+          - labels: '{client="team-x", modelName="NVIDIA B300 SXM6 AC"}'
+            value: 4
+          - labels: '{client="team-y", modelName="NVIDIA L4"}'
+            value: 2
+      # Busy GPU-hours, complete hours only.
+      - expr: |
+          sum by (client, modelName) (
+            sum_over_time((
+                last_over_time(client:gpu_busy_hours_v2:1h[1h] offset -59m)
+              and on (client, modelName)
+                (last_over_time(client:gpu_hour_complete_v2:1h[1h] offset -59m) == 1)
+            )[3h:1h])
+          )
+        eval_time: 4h30m
+        exp_samples:
+          - labels: '{client="team-x", modelName="NVIDIA L4"}'
+            value: 0.5
+          - labels: '{client="team-x", modelName="NVIDIA B300 SXM6 AC"}'
+            value: 2
+          - labels: '{client="team-y", modelName="NVIDIA L4"}'
+            value: 0
+      # All hours, complete or not: the incomplete hour adds 50 of 60 minutes.
+      - expr: sum by (client, modelName) (sum_over_time(client:gpu_allocated_hours_v2:1h[3h]))
+        eval_time: 4h30m
+        exp_samples:
+          - labels: '{client="team-x", modelName="NVIDIA L4"}'
+            value: 2.8333333333333335
+          - labels: '{client="team-x", modelName="NVIDIA B300 SXM6 AC"}'
+            value: 5.666666666666667
+          - labels: '{client="team-y", modelName="NVIDIA L4"}'
+            value: 2.8333333333333335
+      # Incomplete hours per client and model.
+      - expr: |
+          sum by (client, modelName) (
+              count_over_time(client:gpu_hour_complete_v2:1h[3h])
+            - sum_over_time(client:gpu_hour_complete_v2:1h[3h])
+          )
+        eval_time: 4h30m
+        exp_samples:
+          - labels: '{client="team-x", modelName="NVIDIA L4"}'
+            value: 1
+          - labels: '{client="team-x", modelName="NVIDIA B300 SXM6 AC"}'
+            value: 1
+          - labels: '{client="team-y", modelName="NVIDIA L4"}'
+            value: 1
+      # Efficiency over the period: only GPU-1 reports SM activity (0.5).
+      - expr: |
+          sum by (client, modelName) (sum_over_time(client:gpu_efficiency_weighted_hours_v2:1h[3h]))
+            /
+          (sum by (client, modelName) (sum_over_time(client:gpu_efficiency_allocated_hours_v2:1h[3h])) > 0)
+        eval_time: 4h30m
+        exp_samples:
+          - labels: '{client="team-x", modelName="NVIDIA L4"}'
+            value: 0.5
+
+  # Right-now queries on Prometheus A.
+  - name: test_right_now_queries
+    interval: 1m
+    input_series:
+      - series: 'kube_namespace_labels{job="kube-state-metrics", namespace="ns-a", label_client="team-x"}'
+        values: '1x60'
+      - series: 'kube_namespace_labels{job="kube-state-metrics", namespace="ns-b", label_client="team-y"}'
+        values: '1x60'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", namespace="ns-a", pod="p1", container="c", node="node-a", resource="nvidia_com_gpu", unit="integer"}'
+        values: '1x60'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="ns-a", pod="p1", phase="Running"}'
+        values: '1x60'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", namespace="ns-a", pod="p2", container="c", node="node-b", resource="nvidia_com_gpu", unit="integer"}'
+        values: '2x60'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="ns-a", pod="p2", phase="Running"}'
+        values: '1x60'
+      - series: 'kube_pod_container_resource_requests{job="kube-state-metrics", namespace="ns-b", pod="p3", container="c", node="node-c", resource="nvidia_com_gpu", unit="integer"}'
+        values: '1x60'
+      - series: 'kube_pod_status_phase{job="kube-state-metrics", namespace="ns-b", pod="p3", phase="Running"}'
+        values: '1x60'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-1", gpu="0", modelName="NVIDIA L4", hostname="node-a", namespace="ns-a", pod="p1"}'
+        values: '0.25x60'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-2", gpu="0", modelName="NVIDIA B300 SXM6 AC", hostname="node-b", namespace="ns-a", pod="p2"}'
+        values: '0.5x60'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-3", gpu="1", modelName="NVIDIA B300 SXM6 AC", hostname="node-b", namespace="ns-a", pod="p2"}'
+        values: '0.5x60'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-4", gpu="0", modelName="NVIDIA L4", hostname="node-c", namespace="ns-b", pod="p3"}'
+        values: '0x60'
+      - series: 'DCGM_FI_PROF_GR_ENGINE_UTIL_RATIO{job="dcgm-exporter", UUID="GPU-5", gpu="1", modelName="NVIDIA L4", hostname="node-c"}'
+        values: '0x60'
+    promql_expr_test:
+      - expr: sum by (client) (client:gpu_allocated:count)
+        eval_time: 30m
+        exp_samples:
+          - labels: '{client="team-x"}'
+            value: 3
+          - labels: '{client="team-y"}'
+            value: 1
+      - expr: sum by (client) (client:gpu_busy:sum)
+        eval_time: 30m
+        exp_samples:
+          - labels: '{client="team-x"}'
+            value: 1.25
+          - labels: '{client="team-y"}'
+            value: 0
+      - expr: sum by (client) (client:gpu_allocated:count) - sum by (client) (client:gpu_busy:sum)
+        eval_time: 30m
+        exp_samples:
+          - labels: '{client="team-x"}'
+            value: 1.75
+          - labels: '{client="team-y"}'
+            value: 1
+      # Free GPUs per model: GPU-5 only.
+      - expr: count by (modelName) (gpu:busy:ratio unless on (UUID) gpu:assignment_info{pod!=""})
+        eval_time: 30m
+        exp_samples:
+          - labels: '{modelName="NVIDIA L4"}'
+            value: 1
+      - expr: count by (client, modelName) (gpu:assignment_info{pod!=""})
+        eval_time: 30m
+        exp_samples:
+          - labels: '{client="team-x", modelName="NVIDIA L4"}'
+            value: 1
+          - labels: '{client="team-x", modelName="NVIDIA B300 SXM6 AC"}'
+            value: 2
+          - labels: '{client="team-y", modelName="NVIDIA L4"}'
+            value: 1
+      - expr: pod:gpu_uncounted:count > 0
+        eval_time: 30m
+        exp_samples: []
