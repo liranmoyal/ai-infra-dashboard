@@ -23,6 +23,10 @@ Kubernetes: `./install.sh --platform kubernetes`. Helm, air-gapped and Argo CD: 
 
 The repo ships an [agent skill](https://github.com/liranmoyal/ai-infra-dashboard/tree/main/skills/gpu-usage-per-client) (the open `SKILL.md` format). Your agent installs the stack and then answers usage questions from Prometheus.
 
+<p align="center">
+  <img src="docs/images/demo.svg" width="800" alt="Demo: an AI agent installs ai-infra-dashboard with the gpu-usage-per-client skill, then reports GPU-hours and idle GPUs per team (synthetic test data)">
+</p>
+
 ```bash
 npx skills add liranmoyal/ai-infra-dashboard        # Claude Code, Codex, Cursor and other agents
 # or copy skills/gpu-usage-per-client/ into your agent's skills folder (for example ~/.claude/skills/)
